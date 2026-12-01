@@ -64,33 +64,26 @@
 .legend__swatch--free { background: var(--free-soft); border: 1.5px solid var(--free); }
 .legend__swatch--unj { border: 1.5px dashed var(--unj); }
 
-/* 카메라 카드 */
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: var(--sp-4); }
+/* 카메라 카드: 1920 화면에서 한 줄 3대. 렌즈 수와 상관없이 같은 크기 (렌즈 자리는 최소 2칸, CameraLenses) */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: var(--sp-4); }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; display: flex; flex-direction: column; }
 .card--offline { border-color: var(--bad); }
-.card__media { position: relative; container-type: inline-size; display: flex; flex-direction: column; background: var(--media); }
-.card__open { flex: 1 1 auto; display: flex; flex-direction: column; width: 100%; padding: 0; border: none; background: none; cursor: zoom-in; }
-.card__edit { position: absolute; right: var(--sp-2); bottom: var(--sp-2); display: inline-flex; align-items: center; gap: var(--sp-1); height: 28px; padding: 0 var(--sp-2); border: none; border-radius: var(--radius); background: var(--media-tag); color: var(--media-fg); font-size: var(--fs-meta); }
-.card__edit:hover { background: var(--media-pop); }
-/* 좁은 카드(렌즈 1개, 작은 칸)는 '선 편집' 글자를 빼고 아이콘만 */
-@container (max-width: 279px) {
-  .card__edit { width: 28px; padding: 0; justify-content: center; }
-  .card__edit-label { display: none; }
-}
-/* 한 줄의 카드끼리 영상·칸·아래 줄 높이를 맞춘다 (subgrid). 가로로 긴 렌즈(2036x880 등)는 위아래가 어둡게 남는다.
+.card__media { display: flex; flex-direction: column; width: 100%; padding: 0; border: none; background: var(--media); cursor: zoom-in; }
+/* 한 줄의 카드끼리 영상·아래 줄 높이를 맞춘다 (subgrid). 가로로 긴 렌즈(2036x880 등)는 위아래가 어둡게 남는다.
    subgrid 를 모르는 브라우저는 위의 세로 배치 그대로 */
 @supports (grid-template-rows: subgrid) {
   .cards { row-gap: 0; }
   .card { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; margin-bottom: var(--sp-4); }
-  .card__open > .lenses { flex: 1 1 auto; align-items: center; } /* IP·시각은 칸 맨 위, 렌즈는 가운데 */
+  .card__media > .lenses { flex: 1 1 auto; align-items: center; } /* IP·시각은 칸 맨 위, 렌즈는 세로 가운데 */
   .card > .card__foot { margin-top: 0; } /* 한 줄의 칸 칩을 같은 높이에서 시작 (아래 .card__foot 의 auto 보다 우선) */
 }
-.card__foot { display: flex; flex-direction: column; gap: var(--sp-1-5); padding: var(--sp-2-5) var(--sp-3); margin-top: auto; }
-.card__meta { display: flex; flex-wrap: wrap; column-gap: var(--sp-1-5); font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--muted); }
+.card__foot { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2-5) var(--sp-1-5) var(--sp-2) var(--sp-3); margin-top: auto; }
+.card__bar { display: flex; align-items: center; gap: var(--sp-3); }
+.card__meta { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; column-gap: var(--sp-1-5); font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--muted); }
 .card__meta > span { white-space: nowrap; }
 .card__meta--wrap > span { white-space: normal; }
-/* 카드의 칸 칩: 칸 12개가 렌즈 1개 카드에서도 두세 줄에 들어가게 작게 */
-.chips--sm { gap: var(--sp-1); }
+/* 카드의 칸 칩: 칸 12개도 한두 줄에 들어가게 작게 */
+.chips--sm { gap: var(--sp-1); padding-right: var(--sp-1-5); }
 .chips--sm .chip { min-width: 28px; height: 24px; padding: 0 var(--sp-1); font-size: var(--fs-meta); }
 .empty { padding: calc(var(--sp-5) * 4) 0; text-align: center; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); }
 
@@ -108,10 +101,10 @@
 .media__lens { position: absolute; left: var(--sp-2); bottom: var(--sp-1-5); padding: var(--sp-half) var(--sp-1-5); border-radius: var(--radius); background: var(--media-tag); color: var(--media-fg-dim); font-size: var(--fs-meta); pointer-events: none; }
 /* 렌즈 여러 개를 나란히 (모니터링 카드, 큰 창, 선 편집기) */
 .lenses { position: relative; display: flex; align-items: flex-start; gap: var(--sp-half); background: var(--media); }
-.lenses > .media { flex: 1 1 0; min-width: 0; }
-/* 큰 창·선 편집기: 렌즈 높이를 화면에 맞추고 가운데. 렌즈 1개짜리가 화면을 넘지 않게 (--ar = 가로/세로) */
-.lenses--fit { justify-content: center; --lens-max-h: max(240px, calc(100vh - 400px)); }
-.lenses--fit > .media { max-width: calc(var(--lens-max-h) * var(--ar)); }
+/* 렌즈 한 장 = 전체 폭 / --slots (렌즈 수, 최소 2). 렌즈 1개는 2개짜리의 렌즈 1 자리에, 오른쪽은 '렌즈 없음' */
+.lenses > .media,
+.lenses__empty { flex: 0 0 calc((100% - (var(--slots, 2) - 1) * var(--sp-half)) / var(--slots, 2)); min-width: 0; }
+.lenses__empty { align-self: stretch; display: flex; align-items: center; justify-content: center; background: var(--media-tag); color: var(--media-fg); opacity: 0.6; font-size: var(--fs-meta); }
 .slot-tag { font-family: var(--font-mono); font-weight: 600; fill: var(--media-fg); }
 
 /* 선 편집기 바 */
