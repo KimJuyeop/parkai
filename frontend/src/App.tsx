@@ -47,6 +47,7 @@ export function App() {
     <div className="app">
       <AppHeader tab={tab} onTab={setTab} theme={theme} onTheme={() => setTheme(theme === "dark" ? "light" : "dark")}
         panelOpen={panelOpen} onPanel={tab === "monitor" ? () => setPanelOpen(!panelOpen) : undefined} />
+      <ConfigWarning />
       {!app.cfg ? (
         <div className="empty">{app.saveError || "불러오는 중…"}</div>
       ) : tab === "monitor" ? (
@@ -74,6 +75,18 @@ function SaveBar() {
       <span className="spacer" />
       <button type="button" className="btn" onClick={revert}>되돌리기</button>
       <button type="button" className="btn btn--primary" onClick={save}>저장</button>
+    </div>
+  );
+}
+
+/** 설정 파일이 깨져 백업으로 도는 중 등: 어느 화면에서든 맨 위에 보인다 (웹·워커 각자 읽은 결과) */
+function ConfigWarning() {
+  const { system, status, alive } = useApp();
+  const msgs = [system?.config_warning, alive ? status.config_warning : null].filter((m): m is string => !!m);
+  if (!msgs.length) return null;
+  return (
+    <div className="alert" role="alert">
+      {[...new Set(msgs)].map((m) => <div key={m}>{m}</div>)}
     </div>
   );
 }

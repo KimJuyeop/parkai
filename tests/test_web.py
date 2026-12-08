@@ -252,3 +252,35 @@ def test_export_never_includes_passwords(tmp_path, monkeypatch):
         assert {x["password"] for x in items} == {""}, url
     saved = json.loads(cfg.read_text(encoding="utf-8"))
     assert saved["cameras"][0]["password"] == "secret"  # 보드에는 그대로
+
+
+def test_broken_config_falls_back_to_backup(tmp_path, monkeypatch):
+    """설정이 깨지면 웹은 백업으로 뜨고 화면에 알린다. 저장하면 설정·백업을 같이 고쳐 쓰고 안내가 사라진다."""
+    client, cfg = make_client(tmp_path, monkeypatch)
+    bak = cfg.with_name("config.json.bak")
+    assert client.get("/api/v1/config").status_code == 200
+    assert bak.exists()  # 백업이 없던 보드: 정상으로 읽힌 설정을 한 번 백업
+    assert client.get("/api/v1/system").json()["config_warning"] is None
+
+    cfg.write_bytes(b'{"cameras": [')  # 전원 차단 등으로 깨짐
+    got = client.get("/api/v1/config").json()
+    assert got["cameras"][0]["ip"] == "192.168.13.21"  # 백업 내용
+    assert cfg.read_bytes() == bak.read_bytes()  # 백업으로 되살림 (워커는 바뀐 파일을 다시 읽음)
+    assert cfg.with_name("config.json.broken").read_bytes() == b'{"cameras": ['  # 원인 확인용
+    warn = client.get("/api/v1/system").json()["config_warning"]
+    assert "되살렸습니다" in warn  # 되살린 뒤 파일은 정상이지만 안내는 남긴다
+
+    assert client.put("/api/v1/config", json=got).status_code == 200
+    saved = json.loads(cfg.read_text(encoding="utf-8"))
+    assert saved["cameras"][0]["password"] == "secret"  # 백업의 비밀번호 유지
+    assert cfg.read_bytes() == bak.read_bytes()
+    assert client.get("/api/v1/system").json()["config_warning"] is None
+
+
+def test_broken_config_without_backup_still_opens(tmp_path, monkeypatch):
+    """백업도 없으면 빈 설정과 안내를 준다 (화면이 떠야 '가져오기'로 복구할 수 있다)."""
+    client, cfg = make_client(tmp_path, monkeypatch)
+    cfg.write_bytes(b"\x00\x00")
+    r = client.get("/api/v1/config")
+    assert r.status_code == 200 and r.json()["cameras"] == []
+    assert "가져오기" in client.get("/api/v1/system").json()["config_warning"]

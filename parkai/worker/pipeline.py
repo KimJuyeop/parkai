@@ -26,8 +26,8 @@ import cv2
 import numpy as np
 
 from .. import BUILD
-from ..backends import Detector
-from ..core.config import AppConfig, Camera, StabilizeCfg, load_config
+from ..backends import Detector, InferenceError
+from ..core.config import Camera, StabilizeCfg, load_config, load_config_safe
 from ..core.geometry import Box
 from ..core.image_check import FrozenDetector, ImageStatus, inspect_view
 from ..core.layout import split_views
@@ -90,6 +90,12 @@ def _decode_half(size: tuple[int, int] | None) -> bool:
 
 RECORD_MAX_H = 720  # 기록 이미지: 렌즈 한 장 높이 상한 (px)
 
+# 모델 실행(NPU)이 모든 카메라에서 이 주기 수만큼 이어서 실패하면 워커를 끝낸다 → systemd 가 다시 띄운다
+# (Restart=always). 사진 문제(전처리)나 일부 카메라만의 실패는 세지 않는다. NPU 가 계속 고장이면
+# 이 주기마다 다시 시작을 되풀이하지만, 오류인 채로 멈춰 있는 것보다 낫고 로그로 보인다
+INFER_FAIL_EXIT_CYCLES = 5
+EXIT_INFER_FAIL = 3  # 이 이유로 끝날 때의 종료 코드
+
 
 def _now_iso() -> str:
     """시간대를 붙인 현재 시각. 보드(UTC)와 브라우저(KST)의 시간대가 달라도 같은 시점으로 읽힌다."""
@@ -144,10 +150,15 @@ class Worker:
         self._cycle_log = CycleLog(log)
         # 이미지 저장 실패(저장 공간 부족 등)는 판정·전송에 영향을 주지 않게 넘기고 가끔만 남긴다
         self._disk_log = FailureLog(log, "이미지 저장")
-        self.cfg: AppConfig = load_config(config_path)
+        self._infer_log = FailureLog(log, "추론")
+        self.infer_fail_cycles = 0  # 모든 카메라의 모델 실행이 이어서 실패한 주기 수
+        # 설정 파일이 깨졌으면 백업으로 시작하고, 그 안내를 status.json 으로 화면에 보인다
+        self.cfg, self._config_warning = load_config_safe(config_path)
+        if self._config_warning:
+            log.error("%s", self._config_warning)
         self._model_name = self.cfg.detection.model
         self._model_error: str | None = None
-        self._cfg_mtime = config_path.stat().st_mtime
+        self._cfg_mtime = self._config_mtime()
         self.cams: dict[str, CameraRuntime] = {}
         self.sender = ServerSender(self.cfg.server)
         self.indicator = IndicatorController(self.cfg.indicator)
@@ -162,16 +173,28 @@ class Worker:
 
     # ---------- 설정 ----------
 
-    def _reload_if_changed(self) -> None:
-        mtime = self.config_path.stat().st_mtime
-        if mtime == self._cfg_mtime:
-            return
+    def _config_mtime(self) -> float | None:
         try:
-            self.cfg = load_config(self.config_path)
+            return self.config_path.stat().st_mtime
+        except OSError:  # 설정 파일이 없음 (백업으로 도는 중일 수 있음)
+            return None
+
+    def _reload_if_changed(self) -> None:
+        mtime = self._config_mtime()
+        if mtime is None or mtime == self._cfg_mtime:
+            return
+        # 읽기에 실패해도 같은 파일을 매 사이클 다시 읽지 않는다 (로그가 사이클마다 쌓였다).
+        # 다시 저장되면(파일 시각이 바뀌면) 읽는다
+        self._cfg_mtime = mtime
+        try:
+            cfg = load_config(self.config_path)
         except Exception as e:  # 잘못된 설정이면 기존 설정 유지
             log.error("설정 다시 읽기 실패, 기존 설정 유지: %s", e)
+            why = str(e).strip().splitlines()[0][:200] if str(e).strip() else type(e).__name__
+            self._config_warning = f"설정 파일을 다시 읽지 못해 이전 설정으로 판정 중입니다: {why}"
             return
-        self._cfg_mtime = mtime
+        self.cfg = cfg
+        self._config_warning = None
         self._reload_model()
         self.sender.update_cfg(self.cfg.server)
         self.indicator.update_cfg(self.cfg.indicator)
@@ -441,12 +464,20 @@ class Worker:
         t0 = time.perf_counter()
         futures = {self.pool.submit(self._prepare, rt): rt for rt in self.cams.values()}
         cameras: dict[str, dict] = {}
+        infer_ok = infer_fail = 0  # 이번 주기 모델 실행이 된 카메라 / 모델 실행에서 실패한 카메라
         for fut in as_completed(futures):
             # 처리한 카메라의 풀린 사진을 사이클 끝까지 쥐고 있지 않는다. 쥐고 있으면
             # 5백만 화소 30장(장당 15MB)이 한꺼번에 메모리에 남는다 (현장 워커 RSS 약 500~650MB)
             rt = futures.pop(fut)
             try:
-                cameras[rt.cam.ip] = self._process(rt, fut.result())
+                info = self._process(rt, fut.result())
+                cameras[rt.cam.ip] = info
+                if info["status"] in ("ok", "partial"):  # 모델까지 돌았다
+                    infer_ok += 1
+            except InferenceError as e:  # 모델 실행 실패: 카메라마다 남기면 로그가 넘치므로 묶어서 가끔
+                infer_fail += 1
+                self._infer_log.fail("", str(e))
+                cameras[rt.cam.ip] = {"status": "error", "error": str(e)}
             except Exception as e:  # 카메라 하나의 오류가 사이클 전체를 멈추지 않게
                 log.exception("카메라 %s 처리 실패", rt.cam.ip)
                 cameras[rt.cam.ip] = {"status": "error", "error": str(e)}
@@ -456,6 +487,11 @@ class Worker:
             rt.fail_cycles = 0 if c.get("status") == "ok" else rt.fail_cycles + 1
             c["fail_cycles"] = rt.fail_cycles
         elapsed = time.perf_counter() - t0
+        if infer_ok:
+            self.infer_fail_cycles = 0
+            self._infer_log.ok("")
+        elif infer_fail:
+            self.infer_fail_cycles += 1
         if cycle_no % 30 == 0:
             try:
                 self._enforce_results_limit()
@@ -470,6 +506,7 @@ class Worker:
             "cycle_sec": round(elapsed, 3),
             "model": self._model_name,  # 지금 실제로 올라가 있는 모델
             "model_error": self._model_error,  # 설정의 모델을 올리지 못했을 때
+            "config_warning": self._config_warning,  # 설정 파일을 못 읽어 백업·이전 설정으로 도는 중
             "updated_at": _now_iso(),
             "server_error": self.sender.last_error,
             "cameras": cameras,
@@ -493,6 +530,13 @@ class Worker:
             bad = sorted(f"{ip}({c.get('status')})" for ip, c in cams.items() if c.get("status") != "ok")
             why = {ip: short_error(c.get("error")) for ip, c in cams.items() if c.get("status") != "ok"}
             self._cycle_log.add(st["cycle_sec"], self.cfg.runtime.cycle_target_sec, len(cams), bad, why)
+            if self.infer_fail_cycles >= INFER_FAIL_EXIT_CYCLES:
+                log.error(
+                    "모든 카메라의 모델 실행이 %d 주기 이어서 실패해 워커를 끝냅니다 (systemd 가 다시 시작)",
+                    self.infer_fail_cycles,
+                )
+                self.stop()
+                raise SystemExit(EXIT_INFER_FAIL)
             wait = self.cfg.runtime.cycle_target_sec - (time.monotonic() - start)
             if wait > 0 and (max_cycles is None or n < max_cycles):
                 time.sleep(wait)

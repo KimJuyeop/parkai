@@ -7,6 +7,6 @@
 
 from __future__ import annotations
 
-from .base import Detector, ModelPackage, load_detector
+from .base import Detector, InferenceError, ModelPackage, load_detector
 
-__all__ = ["Detector", "ModelPackage", "load_detector"]
+__all__ = ["Detector", "InferenceError", "ModelPackage", "load_detector"]

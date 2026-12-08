@@ -517,3 +517,25 @@ def test_old_config_with_removed_fields_still_loads(tmp_path):
     cfg = load_config(p)
     assert cfg.site.board_name == "B1"
     assert "network" not in cfg.model_dump() and "name" not in cfg.site.model_dump()
+
+
+def test_load_config_safe_uses_backup(tmp_path):
+    from parkai.core.config import load_config_safe
+
+    cfg = tmp_path / "config.json"
+    bak = tmp_path / "config.json.bak"
+    cfg.write_text("{}", encoding="utf-8")
+    assert load_config_safe(cfg)[1] is None
+
+    cfg.write_text('{"runtime": {"fetch_timeout_sec": "느림"}}', encoding="utf-8")  # 형식 오류
+    with pytest.raises(ValidationError):
+        load_config_safe(cfg)  # 백업이 없으면 원래 오류
+    bak.write_text('{"site": {"board_name": "B1"}}', encoding="utf-8")
+    got, warn = load_config_safe(cfg)
+    assert got.site.board_name == "B1" and "config.json.bak" in warn
+
+    cfg.unlink()  # 파일이 없어도 백업으로
+    assert load_config_safe(cfg)[0].site.board_name == "B1"
+    bak.unlink()
+    with pytest.raises(FileNotFoundError):
+        load_config_safe(cfg)

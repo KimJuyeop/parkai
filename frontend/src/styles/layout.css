@@ -147,6 +147,7 @@
 .cam-item[aria-current="true"] .cam-item__ip { font-weight: 600; }
 
 /* 저장 바 */
+.alert { padding: var(--sp-2-5) var(--sp-6); background: var(--bad-soft); color: var(--bad); font-size: var(--fs-body); border-bottom: 1px solid var(--bad); }
 .savebar { position: sticky; bottom: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2-5) var(--sp-3-5); padding: var(--sp-3) var(--sp-6); background: var(--bar); color: var(--on-bar); }
 .savebar__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bar-accent); }
 .savebar__note { font-size: var(--fs-control); opacity: 0.75; }

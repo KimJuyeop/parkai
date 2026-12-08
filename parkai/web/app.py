@@ -25,7 +25,7 @@ from pydantic import ValidationError
 from requests.auth import HTTPBasicAuth, HTTPDigestAuth
 
 from .. import BUILD, __version__
-from ..core.config import LED_RGB, AppConfig, load_config
+from ..core.config import LED_RGB, AppConfig, backup_path, load_config_safe
 from ..core.system import board_ip, board_model, device_id, resources
 from ..outputs.indicator import LedUrlError, led_ok, led_url
 from ..outputs.server import build_payload
@@ -42,11 +42,52 @@ MASK = "****"
 app = FastAPI(title="parkai", version=__version__)
 
 
-def _cfg() -> AppConfig:
+# 설정 파일이 깨져 백업으로 되살렸거나, 백업도 없어 빈 설정을 보여 줄 때의 안내 (화면 맨 위에 표시).
+# 되살린 안내는 다음 저장이나 웹 재시작까지 남긴다 (되살린 뒤엔 파일이 정상이라 바로 사라지면 아무도 모른다)
+_config_warning: str | None = None
+
+
+def _restore_from_backup(why: str) -> str:
+    """깨진 설정을 config.json.broken 으로 옮겨 두고 백업으로 되살린다.
+    워커는 바뀐 파일을 다음 사이클에 읽는다."""
+    broken = CONFIG.with_name(CONFIG.name + ".broken")
     try:
-        return load_config(CONFIG)
+        if CONFIG.exists():
+            os.replace(CONFIG, broken)  # 원인 확인용 (전에 남은 것은 덮어씀)
+        _atomic_write(CONFIG, backup_path(CONFIG).read_bytes())
+    except OSError as e:
+        return f"설정 파일({CONFIG.name})을 읽지 못해 백업으로 동작 중입니다 (되살리기 실패: {e}): {why}"
+    when = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M")
+    return f"{when} 설정 파일({CONFIG.name})이 깨져 백업으로 되살렸습니다 (깨진 파일: {broken.name}): {why}"
+
+
+def _cfg() -> AppConfig:
+    """설정 읽기. 깨졌으면 백업(config.json.bak)으로 되살리고, 백업도 못 읽으면 빈 설정 + 안내.
+
+    빈 설정이어도 화면이 떠야 '설정 파일 가져오기'로 복구할 수 있다 (예전엔 모든 설정 API 가 오류)."""
+    global _config_warning
+    try:
+        cfg, used_backup = load_config_safe(CONFIG)
     except FileNotFoundError:
         return AppConfig()
+    except (OSError, ValueError) as e:
+        why = str(e).strip().splitlines()[0][:200] if str(e).strip() else type(e).__name__
+        _config_warning = (
+            f"설정 파일({CONFIG.name})이 깨졌고 백업도 없어 빈 설정을 보여 줍니다. "
+            f"시스템 설정 '설정 파일 가져오기'로 복구하세요: {why}"
+        )
+        return AppConfig()
+    if used_backup:
+        _config_warning = _restore_from_backup(used_backup.split("입니다: ", 1)[-1])
+        return cfg
+    if _config_warning and "빈 설정" in _config_warning:  # 백업 없이 깨졌던 파일이 고쳐짐 (가져오기 등)
+        _config_warning = None
+    if not backup_path(CONFIG).exists():
+        try:  # 백업이 없던 보드(이 기능 전 설치): 정상으로 읽힌 지금 설정을 한 번 백업해 둔다
+            _atomic_write(backup_path(CONFIG), CONFIG.read_bytes())
+        except OSError:
+            pass
+    return cfg
 
 
 def _camera(cfg: AppConfig, ip: str):
@@ -56,16 +97,15 @@ def _camera(cfg: AppConfig, ip: str):
     raise HTTPException(404, f"카메라 없음: {ip}")
 
 
-def _write_config(cfg: AppConfig) -> None:
-    """임시 파일에 쓰고 디스크에 내린 뒤 바꿔 넣는다. 워커는 파일 변경을 감지해 다음 사이클에 반영.
+def _atomic_write(path: Path, data: bytes) -> None:
+    """임시 파일에 쓰고 디스크에 내린 뒤 바꿔 넣는다.
 
     - 권한 600: 카메라 비밀번호가 평문이라 설치 때 600 으로 두는데, 예전에는 저장할 때마다
       새 파일이 기본 권한(644)으로 바뀌었다
     - fsync: 바꿔 넣은 직후 전원이 끊겨도 빈 파일이 남지 않게 (SD카드, 설정 저장은 드물다)
     """
-    CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    tmp = CONFIG.with_suffix(".tmp")
-    data = json.dumps(cfg.model_dump(mode="json"), ensure_ascii=False, indent=2).encode("utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
         os.write(fd, data)
@@ -73,13 +113,25 @@ def _write_config(cfg: AppConfig) -> None:
     finally:
         os.close(fd)
     os.chmod(tmp, 0o600)  # 전에 남은 임시 파일이 있었으면 그 권한이 그대로라 다시 정한다
-    os.replace(tmp, CONFIG)
+    os.replace(tmp, path)
     if hasattr(os, "O_DIRECTORY"):  # 바꿔 넣은 것(폴더 항목)도 디스크에 내린다. 윈도우 개발 PC 는 없음
-        dfd = os.open(CONFIG.parent, os.O_RDONLY | os.O_DIRECTORY)
+        dfd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:
             os.fsync(dfd)
         finally:
             os.close(dfd)
+
+
+def _write_config(cfg: AppConfig) -> None:
+    """설정과 백업(config.json.bak)을 같은 내용으로 차례로 쓴다. 워커는 파일 변경을 감지해 다음 사이클에 반영.
+
+    하나씩 다 쓰고 다음 것을 쓰므로 전원이 끊겨도 둘 중 하나는 온전하다. 설정이 깨지면(SD 손상, 손으로 고치다
+    실수) 웹·워커가 백업으로 뜨고 화면에 알린다. 백업은 저장 때만 쓰므로 SD 쓰기는 저장 한 번에 두 파일뿐."""
+    global _config_warning
+    data = json.dumps(cfg.model_dump(mode="json"), ensure_ascii=False, indent=2).encode("utf-8")
+    _atomic_write(CONFIG, data)
+    _atomic_write(backup_path(CONFIG), data)
+    _config_warning = None
 
 
 def _bad_camera_ips(data: dict) -> list[str]:
@@ -118,6 +170,7 @@ def system():
         "model": cfg.detection.model,
         "preset": cfg.detection.preset,
         "config_path": str(CONFIG),
+        "config_warning": _config_warning,
         "resources": resources(CONFIG.parent),
     }
 

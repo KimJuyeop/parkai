@@ -21,6 +21,11 @@ import numpy as np
 from ..core.geometry import Box, Letterbox
 
 
+class InferenceError(RuntimeError):
+    """모델 실행(NPU 등) 자체가 실패. 사진 문제(전처리)와 나눠서, 워커가 모든 카메라에서 이 오류가
+    몇 주기 이어지면 스스로 끝나 systemd 가 다시 띄우게 한다 (NPU 를 다시 열기 위해)."""
+
+
 @dataclass
 class ModelPackage:
     path: Path
@@ -103,7 +108,10 @@ class ModelDetector(Detector):
 
     def detect(self, image_bgr, conf, nms_iou, source_key=None, smooth=False):
         tensor, lb = self.preprocess(image_bgr, smooth)
-        outputs = self._run(tensor)
+        try:
+            outputs = self._run(tensor)
+        except Exception as e:
+            raise InferenceError(f"{self.name} 모델 실행 실패: {e}") from e
         boxes = self.post(outputs, self.pkg, conf, nms_iou)
         return [lb.to_source(b) for b in boxes]
 

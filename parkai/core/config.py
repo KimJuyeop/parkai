@@ -381,6 +381,31 @@ def load_config(path: str | Path) -> AppConfig:
     return AppConfig.model_validate(data)
 
 
+def backup_path(path: str | Path) -> Path:
+    """설정 백업 파일 (config.json → config.json.bak). 웹이 저장할 때마다 같은 내용으로 함께 쓴다."""
+    p = Path(path)
+    return p.with_name(p.name + ".bak")
+
+
+def load_config_safe(path: str | Path) -> tuple[AppConfig, str | None]:
+    """설정을 읽는다. 파일이 없거나 깨졌으면(JSON·형식 오류) 백업으로 읽는다.
+
+    돌려주는 두 번째 값은 백업을 쓸 때의 안내 문구(화면에 띄움), 아니면 None.
+    백업도 없거나 깨졌으면 원래 오류를 그대로 낸다 (파일이 없으면 FileNotFoundError).
+    설정 파일이 깨지면 예전에는 웹(모든 설정 API 오류)과 워커(시작할 때마다 실패)가 모두 멈춰
+    SSH 로만 고칠 수 있었다 (2026-12-08 점검)."""
+    try:
+        return load_config(path), None
+    except (OSError, ValueError) as e:  # JSON·글자 깨짐·형식 오류(ValidationError)는 ValueError
+        bak = backup_path(path)
+        try:
+            cfg = load_config(bak)
+        except (OSError, ValueError):
+            raise e from None
+        why = str(e).strip().splitlines()[0][:200] if str(e).strip() else type(e).__name__
+        return cfg, f"설정 파일({Path(path).name})을 읽지 못해 백업({bak.name})으로 동작 중입니다: {why}"
+
+
 def save_config(cfg: AppConfig, path: str | Path, include_passwords: bool = True) -> None:
     data = cfg.model_dump(mode="json")
     if not include_passwords:

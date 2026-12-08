@@ -560,3 +560,81 @@ def test_large_photo_is_decoded_at_half(tmp_path: Path):
     assert st["states"] == {"1": True, "2": False}
     dets = sorted(st["dets"])
     assert dets[0][:5] == [0, 0.15, 0.4, 0.35, 0.6] and dets[1][:5] == [1, 0.15, 0.4, 0.35, 0.6]
+
+
+def _replay_worker(tmp_path: Path, detector, cycle_sec: float | None = None) -> Worker:
+    cfg_path = tmp_path / "config.json"
+    data = json.loads(Path("examples/config.example.json").read_text(encoding="utf-8"))
+    if cycle_sec is not None:
+        data["runtime"]["cycle_target_sec"] = cycle_sec
+    cfg_path.write_text(json.dumps(data), encoding="utf-8")
+    cam_dir = tmp_path / "replay" / "192.168.13.21"
+    cam_dir.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(cam_dir / "0001.jpg"), make_frame())
+    return Worker(cfg_path, detector, tmp_path / "run", tmp_path / "data", replay_dir=tmp_path / "replay")
+
+
+class _BrokenNpu:
+    """모델 실행이 계속 실패하는 검출기 (NPU 고장 흉내). fail=False 면 정상(박스 없음)."""
+
+    name = "broken"
+    full_frame = False
+
+    def __init__(self):
+        self.fail = True
+
+    def detect(self, image_bgr, conf, nms_iou, source_key=None, smooth=False):
+        from parkai.backends import InferenceError
+
+        if self.fail:
+            raise InferenceError("NPU 실행 실패 (시험)")
+        return []
+
+
+def test_worker_exits_when_inference_keeps_failing(tmp_path: Path):
+    """모든 카메라의 모델 실행이 5주기 이어서 실패하면 워커가 끝난다 (systemd 가 다시 띄움)."""
+    import pytest
+
+    from parkai.worker.pipeline import EXIT_INFER_FAIL, INFER_FAIL_EXIT_CYCLES
+
+    w = _replay_worker(tmp_path, _BrokenNpu(), cycle_sec=0.01)
+    with pytest.raises(SystemExit) as e:
+        w.run_forever(max_cycles=20)
+    assert e.value.code == EXIT_INFER_FAIL
+    st = json.loads((tmp_path / "run" / "status.json").read_text(encoding="utf-8"))
+    assert st["cycle"] == INFER_FAIL_EXIT_CYCLES
+    assert st["cameras"]["192.168.13.21"]["status"] == "error"
+
+
+def test_inference_recovery_resets_the_count(tmp_path: Path):
+    npu = _BrokenNpu()
+    w = _replay_worker(tmp_path, npu)
+    for n in range(1, 4):
+        w.run_cycle(n)
+    assert w.infer_fail_cycles == 3
+    npu.fail = False
+    w.run_cycle(4)
+    w.stop()
+    assert w.infer_fail_cycles == 0
+
+
+def test_worker_starts_from_backup_when_config_is_broken(tmp_path: Path):
+    """설정이 깨졌으면 백업으로 시작하고 status.json 으로 알린다.
+    다시 읽기 실패는 매 사이클 되풀이하지 않는다."""
+    cfg_path = tmp_path / "config.json"
+    shutil.copy("examples/config.example.json", cfg_path.with_name("config.json.bak"))
+    cfg_path.write_bytes(b'{"cameras": [')
+    w = Worker(cfg_path, load_detector("fixture", None), tmp_path / "run", tmp_path / "data")
+    st = w.run_cycle(1)
+    assert "192.168.13.21" in st["cameras"] and "백업" in st["config_warning"]
+
+    cfg_path.write_bytes(b'{"cameras": 1}')  # 다시 깨진 내용으로 바뀜: 이전(백업) 설정 유지
+    os.utime(cfg_path, (1, 1))
+    st = w.run_cycle(2)
+    assert "192.168.13.21" in st["cameras"] and "이전 설정" in st["config_warning"]
+
+    shutil.copy("examples/config.example.json", cfg_path)  # 고쳐서 저장되면 안내가 사라진다
+    os.utime(cfg_path, (2, 2))
+    st = w.run_cycle(3)
+    w.stop()
+    assert st["config_warning"] is None

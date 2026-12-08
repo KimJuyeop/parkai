@@ -99,6 +99,8 @@ export interface SystemInfo {
   model: string | null;
   preset: Preset;
   config_path: string;
+  /** 설정 파일을 읽지 못해 백업(또는 빈 설정)으로 보여 주는 중일 때의 안내 */
+  config_warning?: string | null;
   resources?: Resources;
 }
 
@@ -136,6 +138,8 @@ export interface WorkerStatus {
   model?: string | null;
   /** 설정의 모델을 올리지 못했을 때의 안내 (기존 모델로 계속 판정 중) */
   model_error?: string | null;
+  /** 워커가 설정 파일을 읽지 못해 백업·이전 설정으로 판정 중일 때의 안내 */
+  config_warning?: string | null;
   updated_at?: string;
   /** 응답할 때의 보드 시각. 경과 시간은 이것과 비교한다 (브라우저 시계와 비교하지 않음) */
   now?: string;

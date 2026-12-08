@@ -10,7 +10,7 @@ import logging
 from pathlib import Path
 
 from ..backends import load_detector
-from ..core.config import load_config
+from ..core.config import load_config_safe
 from .pipeline import Worker
 
 
@@ -30,7 +30,7 @@ def main() -> None:
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
-    cfg = load_config(args.config)
+    cfg, _ = load_config_safe(args.config)  # 깨졌으면 백업 (Worker 가 안내를 화면에 보임)
 
     def load_model(name: str | None):
         return load_detector(args.backend, args.models_dir / name if name else None)
