@@ -60,8 +60,9 @@ class JudgeCfg(BaseModel):
 
 
 class StabilizeCfg(BaseModel):
-    # 칸 상태를 바꾸려면 새 판정이 연속 몇 번 같아야 하는지 (1 = 바로 반영). 방향마다 따로
-    to_occupied: int = Field(2, ge=1, le=10)  # 빈칸 → 차량 있음 (만차)
+    # 칸 상태를 바꾸려면 새 판정이 연속 몇 번 같아야 하는지 (1 = 바로 반영). 방향마다 따로.
+    # 기본 만차 1·공차 2 (2026-12-08): 빨강은 빨리, 녹색은 확실할 때 (docs/design.md 4절)
+    to_occupied: int = Field(1, ge=1, le=10)  # 빈칸 → 차량 있음 (만차)
     to_empty: int = Field(2, ge=1, le=10)  # 차량 있음 → 빈칸 (공차)
 
 

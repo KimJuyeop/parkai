@@ -37,15 +37,19 @@ mkdir -p "$STAGE/app/tools"
 cp "$ROOT/tools/compare_judge.py" "$ROOT/tools/bench_model.py" "$ROOT/tools/load_test.py" \
   "$ROOT/tools/collect_snapshots.py" "$ROOT/tools/fake_server.py" "$STAGE/app/tools/"
 mkdir -p "$STAGE/app/examples"
-# 새 보드 기본 설정: 예시 설정에서 카메라·담당 보드·서버 주소를 비운다 (카메라 프로필 예시만 남김)
+# 새 보드 기본 설정: 예시 설정에서 현장마다 다른 것(카메라·카메라 프로필·담당 보드·서버 주소와 경로)을 비우고
+# 판정 값(차량 인식 기준 0.7, 연속 확인 만차 1·공차 2)만 남긴다. 현장에서 화면으로 채운다 (2026-12-08)
 python3 - "$ROOT/examples/config.example.json" "$STAGE/app/examples/config.default.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
 d["cameras"] = []
+d["camera_profiles"] = {}
 d["site"] = {"board_name": ""}
-d["server"]["base_url"] = ""
-d["server"]["enabled"] = False
+d["server"].update(enabled=False, base_url="", path="")
 d["indicator"]["enabled"] = False
+det = d["detection"]
+assert det["classes"]["car"]["conf"] == 0.7, det
+assert det["stabilize"] == {"to_occupied": 1, "to_empty": 2}, det
 json.dump(d, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 PY
 

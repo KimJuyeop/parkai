@@ -26,6 +26,26 @@ class Unreachable(SourceError):
 URL_FIELDS = "{ip}, {ipaddress}, {port}, {channel}, {channel0}"
 
 
+def describe_fetch_error(e: Exception, timeout: float) -> str:
+    """requests 오류를 현장에서 읽을 수 있는 한국어로. 할 일(확인할 곳)을 같이 적는다.
+    연결 시간 초과는 대개 카메라가 꺼졌거나 보드와 IP 대역이 달라 닿지 않는 것이다 (2026-12-08 사무실)."""
+    text = str(e)
+    if isinstance(e, requests.ConnectTimeout):
+        return f"연결 시간 초과 ({timeout:g}초): 카메라 전원과 네트워크(IP 대역)를 확인하세요"
+    if isinstance(e, requests.Timeout) or "Read timed out" in text:
+        return f"응답 시간 초과 ({timeout:g}초): 카메라가 연결은 됐지만 사진을 보내지 않았습니다"
+    if isinstance(e, requests.ConnectionError):
+        low = text.lower()
+        if "refused" in low:
+            return "연결 거부: 카메라 IP와 포트를 확인하세요"
+        if "unreachable" in low or "no route" in low:
+            return "연결 안 됨: 카메라 네트워크(IP 대역)를 확인하세요"
+        if "timed out" in low:
+            return f"연결 시간 초과 ({timeout:g}초): 카메라 전원과 네트워크(IP 대역)를 확인하세요"
+        return f"연결 실패: {text[:160]}"
+    return text[:200]
+
+
 def build_snapshot_url(template: str, cam: Camera, channel: int = 1) -> str:
     """스냅샷 URL 템플릿 치환. {ip}와 {ipaddress}는 같은 값, {channel}은 렌즈 번호(1부터),
     {channel0}은 0부터 (채널을 0부터 세는 기종용)."""
@@ -98,7 +118,8 @@ class HttpSnapshotSource:
                 break
         if isinstance(last, SourceError):
             raise last
-        raise (Unreachable if down else SourceError)(f"{self.url} - {last}")
+        why = describe_fetch_error(last, self.timeout) if last else "알 수 없는 오류"
+        raise (Unreachable if down else SourceError)(f"{why} · {self.url}")
 
 
 class BrokenSource:

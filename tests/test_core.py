@@ -411,7 +411,9 @@ def test_stabilize_counts_migrate_from_single_count():
     def stab(preset, stabilize):
         d = json.loads(json.dumps(base))
         d["detection"]["preset"] = preset
-        if stabilize is not None:
+        if stabilize is None:  # 연속 횟수가 없던 예전 파일
+            d["detection"].pop("stabilize", None)
+        else:
             d["detection"]["stabilize"] = stabilize
         s = AppConfig.model_validate(d).detection.effective()[1]
         return s.to_occupied, s.to_empty

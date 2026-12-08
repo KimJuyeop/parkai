@@ -23,7 +23,11 @@
         "conf": 0.7
       }
     },
-    "nms_iou": 0.45
+    "nms_iou": 0.45,
+    "stabilize": {
+      "to_occupied": 1,
+      "to_empty": 2
+    }
   },
   "camera_profiles": {
     "2분할 카메라": {

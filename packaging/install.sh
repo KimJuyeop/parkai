@@ -217,7 +217,7 @@ if [ -n "$CONFIG_IN" ]; then
   echo "넣음: $CONFIG_IN"
 elif [ ! -f "$DATA/config.json" ]; then
   cp "$HERE/app/examples/config.default.json" "$DATA/config.json"
-  echo "새 설정 (카메라 없음, 카메라 프로필 예시만)"
+  echo "새 설정 (카메라·카메라 프로필·서버 주소 비어 있음, 웹 화면에서 설정)"
 fi
 if [ -n "$BOARD" ]; then
   "$PY" - "$DATA/config.json" "$BOARD" <<'EOF'

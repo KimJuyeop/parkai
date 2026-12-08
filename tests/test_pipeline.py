@@ -308,6 +308,23 @@ def test_record_save_failure_does_not_break_judging(tmp_path):
     w.stop()
 
 
+def test_fetch_error_is_readable():
+    """카메라 오류는 requests 원문 대신 한국어로, 확인할 곳을 같이 (로그 요약도 같은 말로 줄어듦)."""
+    import requests
+
+    from parkai.core.logutil import short_error
+    from parkai.worker.sources import describe_fetch_error
+
+    raw = "HTTPConnectionPool(host='192.168.1.30', port=80): Max retries exceeded (connect timeout=3.0)"
+    msg = describe_fetch_error(requests.ConnectTimeout(raw), 3.0)
+    assert msg.startswith("연결 시간 초과 (3초)") and "IP 대역" in msg
+    assert short_error(f"{msg} · http://192.168.1.30/still.jpg") == "연결 시간 초과"
+    assert describe_fetch_error(requests.ReadTimeout("Read timed out."), 3.0).startswith("응답 시간 초과")
+    refused = requests.ConnectionError("[Errno 111] Connection refused")
+    assert describe_fetch_error(refused, 3.0).startswith("연결 거부")
+    assert short_error("렌즈2: 연결 거부: 카메라 IP와 포트를 확인하세요 · http://x/") == "렌즈2: 연결 거부"
+
+
 def test_unreachable_camera_fetch(monkeypatch):
     """응답 없는 카메라는 Unreachable (재시도 포함 시간만 기다림), retry=False 면 한 번만.
     카메라가 답은 하는 오류(서버 오류 등)는 SourceError 라서 다른 렌즈는 그대로 받는다."""
@@ -342,11 +359,13 @@ def test_unreachable_camera_fetch(monkeypatch):
         try:
             src.fetch(retry=retry)
         except SourceError as e:
+            timed.msg = str(e)
             return type(e), time.perf_counter() - t
         raise AssertionError("실패해야 함")
 
     kind, sec = timed(hang.getsockname()[1], True)
     assert kind is Unreachable and 0.55 < sec < 1.2  # 0.3초 × 2번
+    assert timed.msg.startswith("응답 시간 초과 (0.3초)") and "/snap?ch=1" in timed.msg
     kind, sec = timed(hang.getsockname()[1], False)
     assert kind is Unreachable and 0.25 < sec < 0.6  # 한 번만
     kind, _ = timed(err.server_address[1], True)

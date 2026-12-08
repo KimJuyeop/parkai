@@ -73,6 +73,12 @@ class FailureLog:
 
 
 _SHORT = (
+    # 워커가 만든 한국어 오류 (worker/sources.describe_fetch_error)
+    ("연결 시간 초과", "연결 시간 초과"),
+    ("응답 시간 초과", "응답 시간 초과"),
+    ("연결 거부", "연결 거부"),
+    ("연결 안 됨", "연결 안 됨"),
+    # requests 원문 (예전 기록·다른 경로)
     ("Read timed out", "응답 시간 초과"),
     ("ConnectTimeout", "연결 시간 초과"),
     ("timed out", "시간 초과"),

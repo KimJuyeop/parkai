@@ -48,11 +48,12 @@ export function ServerFields({ compact }: P) {
       <Check label="전송 사용" checked={cfg.server.enabled} onChange={(v) => edit((d) => { d.server.enabled = v; }, v ? "서버 전송 켬" : "서버 전송 끔")} />
       <div className={`form-grid${compact ? " form-grid--2" : ""}`}>
         <Field label="서버 주소" className="span-2">
-          <TextInput mono value={cfg.server.base_url} placeholder="http://192.168.0.197:8000"
+          <TextInput mono value={cfg.server.base_url} placeholder="예: http://192.168.0.197:8000"
             onCommit={(v) => edit((d) => { d.server.base_url = v.trim(); }, "서버 주소 변경")} />
         </Field>
         <Field label="경로" className={compact ? "span-2" : ""}>
-          <TextInput mono value={cfg.server.path} onCommit={(v) => edit((d) => { d.server.path = v.trim(); }, "전송 경로 변경")} />
+          <TextInput mono value={cfg.server.path} placeholder="예: /api/camerastatuses"
+            onCommit={(v) => edit((d) => { d.server.path = v.trim(); }, "전송 경로 변경")} />
         </Field>
         {!compact && (
           <Field label="응답 대기 (초)">
