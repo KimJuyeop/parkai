@@ -33,7 +33,8 @@ export const api = {
   config: () => get<AppConfig>("/api/v1/config"),
   saveConfig: (cfg: AppConfig) => send<{ ok: true }>("PUT", "/api/v1/config", cfg),
   serverTest: () => send<ServerTestResult>("POST", "/api/v1/server/test", {}),
-  exportUrl: (passwords: boolean) => `/api/v1/config/export${passwords ? "?passwords=true" : ""}`,
+  /** 설정 내보내기 (비밀번호는 빠짐) */
+  exportUrl: () => "/api/v1/config/export",
   imagesZipUrl: () => "/api/v1/images.zip",
   /** 판정 중인 카메라의 렌즈 원본 이미지 (워커가 매 사이클 갱신) */
   latestUrl: (ip: string, lens: number, t: number) => `/api/v1/cameras/${ip}/latest?lens=${lens}&t=${t}`,

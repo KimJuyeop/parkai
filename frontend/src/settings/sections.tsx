@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { api } from "../api/client";
 import type { AppConfig, CameraProfile, ModelInfo, ServerTestResult } from "../api/types";
-import { FULL_LAMP, INDICATOR_COLORS, JUDGE_RULE, keepSavedPasswords, MASK } from "../lib/domain";
+import { FULL_LAMP, INDICATOR_COLORS, JUDGE_RULE, keepSavedPasswords, MASK, missingPasswords } from "../lib/domain";
 import { useCfg } from "../state/AppState";
 import { Check, Field, PasswordInput, TextInput } from "../components/ui";
 import { Icon } from "../components/Icon";
@@ -389,15 +389,16 @@ export function FileFields() {
       if (!window.confirm(`가져온 설정으로 지금 설정을 모두 덮어쓰고 바로 저장합니다. 계속할까요?${note}`)) return;
       await api.saveConfig(data);
       await reload();
-      toast("가져왔습니다");
+      const miss = missingPasswords(await api.config());
+      const more = miss.length > 4 ? ` 외 ${miss.length - 4}곳` : "";
+      toast(miss.length ? `가져왔습니다. 비밀번호를 넣어야 할 곳: ${miss.slice(0, 4).join(", ")}${more}` : "가져왔습니다", miss.length ? 10000 : 2400);
     } catch (err) {
       toast(`가져오기 실패: ${(err as Error).message}`, 5000);
     }
   };
   return (
     <div className="row row--wrap">
-      <a className="btn" href={api.exportUrl(false)}>내보내기 (비밀번호 제외)</a>
-      <a className="btn" href={api.exportUrl(true)}>내보내기 (비밀번호 포함)</a>
+      <a className="btn" href={api.exportUrl()} title="카메라 비밀번호는 빠집니다. 비밀번호까지 옮기려면 SSH 로 config.json 을 복사">내보내기</a>
       <a className="btn" href={api.imagesZipUrl()} title="렌즈별 최신 원본 사진과 판정 상태(status.json)">현재 이미지 내려받기 (ZIP)</a>
       <span className="spacer" />
       <button type="button" className="btn btn--danger" onClick={() => fileRef.current?.click()}>가져오기…</button>

@@ -241,3 +241,14 @@ def test_camera_ip_must_be_ipv4(tmp_path, monkeypatch):
         assert r.status_code == 422, bad
         assert "카메라 IP 형식 오류" in " ".join(r.json()["detail"])
     assert cfg.read_text(encoding="utf-8") == before
+
+
+def test_export_never_includes_passwords(tmp_path, monkeypatch):
+    """웹은 로그인이 없어 내보내기에 카메라 비밀번호를 넣지 않는다 (예전 ?passwords=true 도 무시)."""
+    client, cfg = make_client(tmp_path, monkeypatch)
+    for url in ["/api/v1/config/export", "/api/v1/config/export?passwords=true"]:
+        data = client.get(url).json()
+        items = [*data["cameras"], *data["camera_profiles"].values()]
+        assert {x["password"] for x in items} == {""}, url
+    saved = json.loads(cfg.read_text(encoding="utf-8"))
+    assert saved["cameras"][0]["password"] == "secret"  # 보드에는 그대로

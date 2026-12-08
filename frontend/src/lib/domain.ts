@@ -77,6 +77,21 @@ export function keepSavedPasswords(imported: Partial<AppConfig>, current: AppCon
   return n;
 }
 
+/**
+ * 비밀번호가 필요한데 비어 있는 곳 (화면 표시용 이름). 가져온 뒤 알린다 (대체 보드에 비밀번호 없는 백업을 넣었을 때).
+ * 공통 계정: 그 프로필을 공통 계정으로 쓰는 카메라가 있을 때만. 개별 계정: 카메라 IP. 인증 없음(none) 프로필은 제외.
+ */
+export function missingPasswords(cfg: AppConfig): string[] {
+  const out: string[] = [];
+  for (const [name, p] of Object.entries(cfg.camera_profiles)) {
+    if (p.auth !== "none" && !p.password && cfg.cameras.some((c) => c.profile === name && !c.own_account)) out.push(`프로필 ${name}`);
+  }
+  for (const c of cfg.cameras) {
+    if (c.own_account && !c.password && cfg.camera_profiles[c.profile]?.auth !== "none") out.push(`카메라 ${c.ip}`);
+  }
+  return out;
+}
+
 /** 이 주기 수만큼 연달아 실패해야 화면에 '응답 없음'·실패 원인을 보인다 (한 번씩 튀는 실패는 로그에만) */
 export const DOWN_AFTER_CYCLES = 3;
 

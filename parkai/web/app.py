@@ -196,11 +196,16 @@ def put_config(data: dict = Body(...)):
 
 
 @app.get("/api/v1/config/export")
-def export_config(passwords: bool = False):
+def export_config():
+    """설정 내보내기 (백업·대체 보드용). 비밀번호는 넣지 않는다.
+
+    웹은 로그인이 없어 같은 망에서 주소만 열면 받을 수 있으므로 카메라 계정을 내주지 않는다 (2026-12-08).
+    비밀번호까지 그대로 옮기려면 root 비밀번호가 있는 SSH 로 config.json 을 복사한다
+    (docs/field_test.md '보드 교체'). 가져올 때 비밀번호가 빈 곳은 지금 보드의 비밀번호를 유지하고,
+    그래도 빈 곳은 화면이 알린다."""
     data = _cfg().model_dump(mode="json")
-    if not passwords:
-        for item in [*data["cameras"], *data["camera_profiles"].values()]:
-            item["password"] = ""
+    for item in [*data["cameras"], *data["camera_profiles"].values()]:
+        item["password"] = ""
     return Response(
         json.dumps(data, ensure_ascii=False, indent=2),
         media_type="application/json",

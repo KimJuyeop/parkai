@@ -7,7 +7,7 @@
 # TODO
 #  - 보드 판별 후 보드 프로필 선택
 #  - X-LINUX-AI 설치 여부 확인 (오프라인 .deb 포함 여부 결정 후)
-#  - 고정 IP 설정, root 비밀번호/SSH 정책
+#  - 고정 IP 설정, SSH 정책 (root 비밀번호는 아래 6단계에서 없을 때만 정함)
 #  - sha256 검증
 set -eu
 
@@ -27,17 +27,17 @@ done
 
 [ "$(id -u)" -eq 0 ] || { echo "root로 실행하세요 (su -)"; exit 1; }
 
-echo "[1/5] 계정과 폴더"
+echo "[1/6] 계정과 폴더"
 id $APP >/dev/null 2>&1 || useradd --system --no-create-home --shell /sbin/nologin $APP
 mkdir -p "$PREFIX" "$DATA/models" "$DATA/results"
 
-echo "[2/5] 프로그램 복사 ($VERSION)"
+echo "[2/6] 프로그램 복사 ($VERSION)"
 DEST="$PREFIX/$VERSION"
 rm -rf "$DEST"
 mkdir -p "$DEST"
 cp -r "$HERE/app/." "$DEST/"
 
-echo "[3/5] Python 환경 (오프라인 wheel)"
+echo "[3/6] Python 환경 (오프라인 wheel)"
 # 시스템 패키지(OpenCV, numpy, stai_mpu)를 그대로 쓰기 위해 --system-site-packages
 python3 -m venv --system-site-packages "$DEST/venv"
 # 라이브러리는 번들에 고정한 버전을 venv 에 깐다. --ignore-installed 가 없으면 보드 시스템에 이미 있는
@@ -48,7 +48,7 @@ python3 -m venv --system-site-packages "$DEST/venv"
 "$DEST/venv/bin/pip" install --no-index --find-links "$HERE/wheels" --no-deps parkai
 "$DEST/venv/bin/python" -c "import fastapi, pydantic; print('라이브러리:', 'fastapi', fastapi.__version__, 'pydantic', pydantic.VERSION)"
 
-echo "[4/5] 설정"
+echo "[4/6] 설정"
 if [ ! -f "$DATA/config.json" ]; then
   cp "$HERE/app/examples/config.default.json" "$DATA/config.json"
 fi
@@ -64,7 +64,7 @@ fi
 chown -R $APP:$APP "$DATA"
 chmod 600 "$DATA/config.json"
 
-echo "[5/5] 서비스"
+echo "[5/6] 서비스"
 PREV=$(readlink "$PREFIX/current" 2>/dev/null || true)
 # 시스템 로그는 RAM 에만, 50MB 까지 (SD카드에 쓰지 않음)
 mkdir -p /etc/systemd/journald.conf.d
@@ -81,6 +81,28 @@ cp "$HERE/systemd/"*.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now parkai-worker parkai-web
 systemctl restart parkai-worker parkai-web
+
+echo "[6/6] 보드 root 비밀번호"
+# ST 기본 이미지는 root 비밀번호가 없어 같은 망의 누구나 SSH 로 root 접속이 된다. 없을 때만 지금 정한다
+# (이미 있으면 건드리지 않음). 비밀번호 칸: /etc/passwd 가 x 면 /etc/shadow 에 있다
+root_pw_field() {
+  f=$(awk -F: '$1=="root"{print $2}' /etc/passwd)
+  if [ "$f" = "x" ] && [ -r /etc/shadow ]; then f=$(awk -F: '$1=="root"{print $2}' /etc/shadow); fi
+  printf '%s' "$f"
+}
+if [ -n "$(root_pw_field)" ]; then
+  echo "이미 있음 (그대로 둠)"
+elif [ -t 0 ]; then
+  echo "root 비밀번호가 없습니다. 지금 정합니다 (영문·숫자, 화면에 보이지 않음)"
+  if passwd root; then
+    echo "정했습니다. 이 창은 닫지 말고 새 창에서 ssh root@<보드 IP> 로 새 비밀번호 접속을 확인하세요"
+    echo "새 창 접속이 안 되면 이 창에서 되돌리기: passwd -d root"
+  else
+    echo "경고: root 비밀번호를 정하지 못했습니다. 설치는 끝났으니 나중에 passwd root 로 정하세요"
+  fi
+else
+  echo "경고: root 비밀번호가 없습니다 (입력 창이 없어 건너뜀). ssh 로 들어가 passwd root 로 정하세요"
+fi
 
 echo "설치 완료: $VERSION  (웹: http://<보드 IP>/)"
 if [ -n "$PREV" ] && [ "$PREV" != "$DEST" ]; then
