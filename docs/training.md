@@ -2,8 +2,8 @@
 
 현장 모델은 **yolov2t_hf** 하나다 (2026-11-18 기본, 2026-12-08 확정). 학습 흐름(1~6절)은 처음 검토한 st_yoloxn 과
 같고 설정 파일만 `tools/train/yolov2t_finetune.yaml` 이다. st_yoloxn·st_full_pc 가 나오는 절과 표는 모델을 고른
-과정의 기록이다 (해당 모델 패키지는 지웠다). `setup_wsl.sh` 가 받는 출발점은 아직 st_yoloxn 이라, 다시 학습할 때
-yolov2t 출발점(설정 파일 주석의 주소)으로 바꿔 확인한다.
+과정의 기록이다 (해당 모델 패키지는 지웠다). `setup_wsl.sh` 는 yolov2t 출발점(`pretrained/yolov2t_480.keras`)을
+받아 480 으로 바꿔 둔다 (2026-12-08, 전에는 st_yoloxn 을 받았다).
 
 ST 사전학습 모델을 그대로 쓰면 현장 시점(천장 광각)의 차를 대부분 놓친다. 현장 사진으로 추가 학습한다.
 정답 박스는 기존 현장 YOLOv4가 자동으로 만든다. 사람이 박스를 그리지 않는다.
@@ -85,16 +85,19 @@ python stm32ai_main.py --config-path /path/to/config --config-name yolov2t_finet
 OUT=$(dirname "$(ls -t tf/src/experiments_outputs/*/saved_models/best_model.keras | head -1)")/..
 python stm32ai_main.py --config-path /path/to/config --config-name yolov2t_finetune \
   operation_mode=chain_eqe model.model_path=$(realpath $OUT)/saved_models/best_model.keras
+# 3) 보드용 양자화: 마지막 출력 층만 float (전부 int8 이면 박스 크기가 뭉개진다. 아래 'NPU 용 yolov2t')
+python <parkai>/tools/train/quantize_head_float.py $(realpath $OUT)/saved_models/best_model.keras <SPLIT>/train model.tflite
 ```
 
 두 번에 나누는 이유: Model Zoo 는 학습과 평가를 한 번(chain_tqe)에 돌리면 darknet_yolo 시험 세트를
 변환하지 않아 `test_path 'None'` 오류로 멈춘다.
 
-결과: 1번 폴더의 `saved_models/best_model.keras`, 2번 폴더의 `quantized_models/*.onnx` 와 평가 점수(mAP).
+결과: 1번 폴더의 `saved_models/best_model.keras`, 2번의 평가 점수(mAP), 3번의 `model.tflite` (보드·PC 에 쓰는 모델).
+2번의 양자화 모델은 점수 확인용이다 (전부 int8 이라 쓰지 않는다).
 
 ## 6. 확인 → parkai 모델 패키지
 
-1. PC 확인용: 양자화된 `.tflite` 를 `models/yolov2t_hf/model.tflite` 로, 보드용: `.nb` 를 `model.nb` 로 (7절)
+1. PC 확인용: 5절 3번의 `model.tflite` 를 `models/yolov2t_hf/model.tflite` 로, 보드용: `.nb` 를 `model.nb` 로 (7절)
 2. `model.json` 은 이미 있다 (입력 uint8 NHWC, 출력 1개 15x15x30, 1클래스, 격자 단위 앵커)
 3. 같은 사진으로 YOLOv4 와 비교: `python tools/compare_models.py <사진> --model models/yolov2t_hf --cfg ... --weights ...`
 
@@ -108,7 +111,7 @@ ST Edge AI Core 는 MP2 모듈이 있는 2.2.0 을 쓴다 (3.x, 4.x 에는 MP2 �
 ```sh
 QT_QPA_PLATFORM=offscreen ./stedgeai-linux-onlineinstaller --root $HOME/ST/STEdgeAI \
   --accept-licenses --default-answer --confirm-command install stedgeai0202 stedgeai0202.stm32mpu
-$HOME/ST/STEdgeAI/2.2/Utilities/linux/stedgeai generate --model quantized_model.tflite --target stm32mp25 --output out
+$HOME/ST/STEdgeAI/2.2/Utilities/linux/stedgeai generate --model model.tflite --target stm32mp25 --output out
 ```
 
 양자화는 TFLite per-tensor (학습 설정 기본값). 보드 x-linux-ai-benchmark 결과 (480x480, 2026-10-27):
