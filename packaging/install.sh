@@ -7,7 +7,7 @@
 # TODO
 #  - 보드 판별 후 보드 프로필 선택
 #  - X-LINUX-AI 설치 여부 확인 (오프라인 .deb 포함 여부 결정 후)
-#  - 고정 IP 설정, SSH 정책 (root 비밀번호는 아래 6단계에서 없을 때만 정함)
+#  - 고정 IP 설정, root 비밀번호/SSH 정책 (지금은 6단계에서 root 비밀번호가 없으면 알리기만 함)
 #  - sha256 검증
 set -eu
 
@@ -82,26 +82,19 @@ systemctl daemon-reload
 systemctl enable --now parkai-worker parkai-web
 systemctl restart parkai-worker parkai-web
 
-echo "[6/6] 보드 root 비밀번호"
-# ST 기본 이미지는 root 비밀번호가 없어 같은 망의 누구나 SSH 로 root 접속이 된다. 없을 때만 지금 정한다
-# (이미 있으면 건드리지 않음). 비밀번호 칸: /etc/passwd 가 x 면 /etc/shadow 에 있다
+echo "[6/6] 보드 root 비밀번호 확인 (알리기만 함)"
+# ST 기본 이미지는 root 비밀번호가 없어 같은 망의 누구나 SSH 로 root 접속이 된다.
+# 설치는 비밀번호를 정하지 않는다: 보드 SSH 설정을 시험 보드에서 확인하기 전에는 원격 현장 접속이 막힐 수 있어서.
+# 정하는 순서는 docs/field_test.md '현장 가기 전'. 비밀번호 칸: /etc/passwd 가 x 면 /etc/shadow 에 있다
 root_pw_field() {
   f=$(awk -F: '$1=="root"{print $2}' /etc/passwd)
   if [ "$f" = "x" ] && [ -r /etc/shadow ]; then f=$(awk -F: '$1=="root"{print $2}' /etc/shadow); fi
   printf '%s' "$f"
 }
 if [ -n "$(root_pw_field)" ]; then
-  echo "이미 있음 (그대로 둠)"
-elif [ -t 0 ]; then
-  echo "root 비밀번호가 없습니다. 지금 정합니다 (영문·숫자, 화면에 보이지 않음)"
-  if passwd root; then
-    echo "정했습니다. 이 창은 닫지 말고 새 창에서 ssh root@<보드 IP> 로 새 비밀번호 접속을 확인하세요"
-    echo "새 창 접속이 안 되면 이 창에서 되돌리기: passwd -d root"
-  else
-    echo "경고: root 비밀번호를 정하지 못했습니다. 설치는 끝났으니 나중에 passwd root 로 정하세요"
-  fi
+  echo "있음"
 else
-  echo "경고: root 비밀번호가 없습니다 (입력 창이 없어 건너뜀). ssh 로 들어가 passwd root 로 정하세요"
+  echo "경고: root 비밀번호가 없습니다 (ST 기본 이미지). 같은 망의 누구나 SSH 로 root 접속이 됩니다"
 fi
 
 echo "설치 완료: $VERSION  (웹: http://<보드 IP>/)"
