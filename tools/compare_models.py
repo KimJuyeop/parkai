@@ -1,6 +1,6 @@
 """학습한 모델을 현장 YOLOv4 와 같은 사진으로 비교한다.
 
-    python tools/compare_models.py <사진 폴더> --model models/st_yoloxn_car_480 \\
+    python tools/compare_models.py <사진 폴더> --model models/yolov2t_hf \\
         --cfg yolo.cfg --weights yolov4_best.weights --out compare
 
 - 판정과 같은 단위로 자른 화면마다 두 모델을 돌린다 (autolabel.py 와 같은 자르기)
@@ -9,8 +9,8 @@
 - compare/*.jpg: 왼쪽 YOLOv4(초록), 오른쪽 학습 모델(빨강).
   파일 이름 앞에 놓친 수(miss03__…)가 붙어 정렬하면 모아 볼 수 있다
 
-필요: OpenCV 4.x (darknet), onnxruntime
-    pip install "opencv-python-headless<5" numpy onnxruntime
+필요: OpenCV 4.x (darknet), onnxruntime 또는 ai-edge-litert (모델 파일에 따라)
+    pip install "opencv-python-headless<5" numpy ai-edge-litert
 """
 
 from __future__ import annotations
@@ -68,7 +68,9 @@ def draw(img: np.ndarray, boxes: np.ndarray, color: tuple[int, int, int], label:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("src", type=Path)
-    ap.add_argument("--model", type=Path, required=True, help="parkai 모델 폴더 (model.json + model.onnx)")
+    ap.add_argument(
+        "--model", type=Path, required=True, help="parkai 모델 폴더 (model.json + model.onnx/tflite)"
+    )
     ap.add_argument("--cfg", type=Path, required=True)
     ap.add_argument("--weights", type=Path, required=True)
     ap.add_argument("--out", type=Path, default=Path("compare"))
@@ -79,7 +81,7 @@ def main() -> None:
     net = cv2.dnn.readNetFromDarknet(str(args.cfg), str(args.weights))
     teacher = cv2.dnn.DetectionModel(net)
     teacher.setInputParams(size=(416, 416), scale=1 / 255, swapRB=True)
-    student = load_detector("onnx", args.model)
+    student = load_detector("auto", args.model)
     args.out.mkdir(parents=True, exist_ok=True)
 
     tot_ref = tot_pred = hit_ref = hit_pred = 0

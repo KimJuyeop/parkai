@@ -107,6 +107,13 @@ export function useSlotEditing(ip: string | undefined) {
         if (s) s.line[end] = p;
       });
     },
+    onMoveLine: (no, line) => {
+      if (!ip) return;
+      editQuiet((d) => {
+        const s = findCam(d, ip)?.slots.find((x) => x.no === no);
+        if (s) s.line = line;
+      });
+    },
     onMoveEnd: (no) => countChange(`${no}번 칸 위치 수정`),
     onDelete: remove,
     onCancelAdd: () => setAdding(false),

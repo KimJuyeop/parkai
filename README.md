@@ -17,7 +17,7 @@ parkai/
   core/        설정, 좌표 계산, 판정, 안정화, 화면 검사
   worker/      수신 → 추론 → 판정 → 출력 파이프라인
   backends/    stai (보드 NPU), onnx (PC), fixture (모델 없이 개발)
-  postprocess/ 모델 구조별 후처리 (yolox ...)
+  postprocess/ 모델 후처리 (yolov2t)
   outputs/     서버 전송, 만공등 제어
   web/         FastAPI API + 웹 화면 서빙 (static/ = frontend 빌드 결과)
 frontend/      웹 화면 소스 (React + TypeScript + Vite)

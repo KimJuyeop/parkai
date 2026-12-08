@@ -51,7 +51,7 @@
 
 ## 현장에 가져갈 것
 
-- 설치 번들(`parkai-<버전>-stm32mp25.tar.gz`), 모델 폴더 `yolov2t_hf`(예비 `st_full_pc`)
+- 설치 번들(`parkai-<버전>-stm32mp25.tar.gz`), 모델 폴더 `yolov2t_hf`
 - 노트북: PuTTY, 웹 브라우저, 미리 만든 현장 설정 파일, 이 목록
 - 현장 정보: 카메라 IP·기종·계정·스냅샷 주소, 서버 주소, 보드에 줄 IP
 

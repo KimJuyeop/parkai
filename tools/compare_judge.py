@@ -3,15 +3,15 @@
     # 보드: 설정의 카메라·칸 선분으로 10바퀴
     M=/var/lib/parkai/models
     python3 tools/compare_judge.py --config /var/lib/parkai/config.json \\
-        --model $M/st_yoloxn_car_480_pt --model $M/st_yoloxn_car_480 --rounds 10
+        --model $M/yolov2t_hf --model $M/<새 모델> --rounds 10
 
     # PC: 샘플 사진(samples/<카메라IP>/*.jpg)
     python tools/compare_judge.py --config examples/config.example.json --replay samples \\
-        --model tflite=models/st_yoloxn_car_480_pt --model onnx=models/st_yoloxn_car_480
+        --model tflite=models/yolov2t_hf --model tflite=<새 모델 폴더>
 
     # PC: 기존 YOLOv4 를 기준으로 (Jetson 설정은 tools/import_jetson.py 로 옮긴다)
     python tools/compare_judge.py --config jetson.json --replay 사진 \\
-        --model darknet=models/yolov4 --model tflite=models/st_yoloxn_car_480_pt
+        --model darknet=models/yolov4 --model tflite=models/yolov2t_hf
 
 - 같은 사진 한 장을 모든 모델에 넣고, 판정 방식 legacy(선분에 닿으면 점유)와
   standard(덮인 비율)로 각각 칸을 판정한다. 첫 번째 --model 이 기준(A)이다

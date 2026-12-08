@@ -11,16 +11,6 @@
 
 `model.json` 예:
 
-```json
-{
-  "arch": "yolox",
-  "input_size": [416, 416],
-  "classes": ["car"],
-  "color": "rgb",
-  "layout": "nhwc",
-  "decoded": false,
-  "strides": [8, 16, 32],
-  "trained_on": "darknet 데이터셋 v1",
-  "edgeai_core": "버전 기록"
-}
-```
+현장 모델은 `yolov2t_hf` 하나다 (2026-12-08 확정, 다른 후보 모델 패키지는 지웠다). 그 `model.json` 이
+이 폴더에 있다. 앵커(`anchors`, 격자 단위)는 학습 설정 `tools/train/yolov2t_finetune.yaml` 과 같아야 한다.
+보드에서는 `/var/lib/parkai/models/yolov2t_hf/` 에 `model.nb` 와 함께 둔다.

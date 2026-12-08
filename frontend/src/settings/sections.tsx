@@ -227,15 +227,14 @@ export function LampFields() {
   );
 }
 
-// IDIS 카메라 (Web API v1.6): 만공등 ledControl. internal = 카메라 내장 LED, external = 카메라에 연결한 외부 등
-const IDIS_LED_URL = (type: "internal" | "external") =>
-  `http://{ip}:{port}/cgi-bin/webSetup.cgi?action=ledControl&mode=0&type=${type}&color={color_hex}`;
+// IDIS 카메라 (Web API v1.6): 만공등 ledControl. type=internal 카메라 내장 LED (외부 등은 type=external)
+const IDIS_LED_URL = "http://{ip}:{port}/cgi-bin/webSetup.cgi?action=ledControl&mode=0&type=internal&color={color_hex}";
 
 // IDIS 카메라 (Web API v1.6): streamIndex 1 은 동영상 전용이라 스냅샷이 안 된다
 const NEW_PROFILE: CameraProfile = {
   snapshot_url: "http://{ip}:{port}/cgi-bin/webSetup.cgi?action=videoStreamSnapshot&mode=1&streamIndex=2&channel={channel}",
   auth: "digest", user: "admin", password: "", lenses: 2, views: [[0, 0, 1, 1]],
-  led_url: IDIS_LED_URL("internal"),
+  led_url: IDIS_LED_URL,
 };
 const pct = (x: number) => `${Math.round(x * 1000) / 10}`;
 
@@ -280,12 +279,8 @@ export function ProfilesFields() {
                 <Field label="스냅샷 주소 · {ip}, {port}에 카메라 값, {channel}에 렌즈 번호(1부터, 0부터는 {channel0})가 들어감" className="span-2">
                   <TextInput mono value={p.snapshot_url} onCommit={(v) => setP(name, (x) => { x.snapshot_url = v.trim(); }, "스냅샷 주소 변경")} />
                 </Field>
-                <Field label="만공등 주소 · {ip}, {port}, {controller_ip}(카메라의 컨트롤러 IP), {color}(색 이름), {color_hex}(0xRRGGBB), {rgb}(RRGGBB)" className="span-2">
+                <Field label="만공등 주소 · {ip}, {port}, {controller_ip}(카메라의 컨트롤러 IP), {color}(색 이름), {color_hex}(0xRRGGBB), {rgb}(RRGGBB) · IDIS 외부 등은 type=external" className="span-2">
                   <TextInput mono value={p.led_url} onCommit={(v) => setP(name, (x) => { x.led_url = v.trim(); }, "만공등 주소 변경")} />
-                  <span className="row row--wrap gap-1">
-                    <button type="button" className="btn btn--ghost" onClick={() => setP(name, (x) => { x.led_url = IDIS_LED_URL("internal"); }, "만공등 주소: IDIS 내장 LED")}>IDIS 내장 LED</button>
-                    <button type="button" className="btn btn--ghost" onClick={() => setP(name, (x) => { x.led_url = IDIS_LED_URL("external"); }, "만공등 주소: IDIS 외부 등")}>IDIS 외부 등</button>
-                  </span>
                 </Field>
                 <Field label="인증">
                   <select className="select" value={p.auth} onChange={(e) => setP(name, (x) => { x.auth = e.target.value as CameraProfile["auth"]; }, "인증 방식 변경")}>

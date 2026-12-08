@@ -1,7 +1,7 @@
 """모델 하나의 단계별 시간을 잰다 (보드에서 NPU/GPU 속도 확인용).
 
     M=/var/lib/parkai/models
-    ./venv/bin/python tools/bench_model.py $M/st_full_pc /tmp/parkai_compare/192.168.0.201_0_raw.jpg
+    ./venv/bin/python tools/bench_model.py $M/yolov2t_hf /tmp/parkai_compare/192.168.0.201_0_raw.jpg
 
 - 전처리(크기 바꾸기·색 변환) / 입력 변환(정수화) / 실행(net.run) / 출력 읽기 / 후처리(디코딩·NMS) 로 나눈다
 - 모델을 하나만 올려 반복하므로 compare_judge(두 모델을 번갈아 실행)보다 실제 워커에 가깝다

@@ -4,7 +4,7 @@
     models/<name>/
         model.nb     보드 NPU용
         model.onnx   PC용 (같은 모델)
-        model.json   {"arch": "st_yoloxn", "input_size": [480, 480], "classes": [...], ...}
+        model.json   {"arch": "yolov2t", "input_size": [480, 480], "classes": ["car"], ...}
 """
 
 from __future__ import annotations
@@ -118,7 +118,8 @@ def load_detector(backend: str, model_dir: str | Path | None) -> Detector:
         raise ValueError("모델이 지정되지 않았습니다")
     pkg = ModelPackage.load(model_dir)
     if backend == "auto":
-        backend = "stai" if _on_board() else "onnx"
+        # 보드는 NPU(.nb). PC 는 model.onnx 가 있으면 onnx, 없으면 tflite (yolov2t_hf 는 tflite 만)
+        backend = "stai" if _on_board() else "onnx" if (Path(model_dir) / "model.onnx").exists() else "tflite"
     if backend == "stai":
         from .stai import StaiDetector
 

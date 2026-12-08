@@ -10,6 +10,8 @@ export interface EditHandlers {
   nextNo?: number | null;
   onAdd: (lens: number, a: Point, b: Point) => void;
   onMove: (no: number, end: 0 | 1, p: Point) => void;
+  /** 선 가운데를 끌어 두 끝점을 함께 옮김 */
+  onMoveLine: (no: number, line: [Point, Point]) => void;
   onMoveEnd: (no: number) => void;
   onDelete: (no: number) => void;
   onCancelAdd: () => void;
@@ -63,7 +65,8 @@ export function CameraMedia(props: MediaProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const [px, setPx] = useState(1); // 화면 1px 이 기준 좌표로 몇인지
-  const drag = useRef<{ no: number; end: 0 | 1; moved: boolean } | null>(null);
+  // 끝점 끌기(end 0·1) 또는 선 통째로 끌기(line: 잡은 점과 원래 두 끝점)
+  const drag = useRef<{ no: number; end: 0 | 1 | "line"; moved: boolean; from?: Point; orig?: [Point, Point] } | null>(null);
   const [pending, setPending] = useState<Point | null>(null);
   const [hover, setHover] = useState<Point | null>(null);
 
@@ -106,10 +109,20 @@ export function CameraMedia(props: MediaProps) {
     }
   };
   const onPointerMove = (e: RPointerEvent<SVGSVGElement>) => {
-    if (drag.current && edit) {
-      drag.current.moved = true;
-      edit.onMove(drag.current.no, drag.current.end, toRef(e));
+    const d = drag.current;
+    if (d && edit) {
+      d.moved = true;
+      if (d.end === "line" && d.from && d.orig) edit.onMoveLine(d.no, shiftLine(d.orig, d.from, toRef(e)));
+      else if (d.end !== "line") edit.onMove(d.no, d.end, toRef(e));
     } else if (pending) setHover(toRef(e));
+  };
+  // 선 통째로 옮기기: 잡은 점에서 움직인 만큼 두 끝점을 옮기되, 렌즈 영역(bbox) 밖으로는 못 나가게 이동량을 자른다
+  const shiftLine = ([a, b]: [Point, Point], from: Point, to: Point): [Point, Point] => {
+    const [lx, ly, hx, hy] = [bbox[0], bbox[1], bbox[0] + bbox[2], bbox[1] + bbox[3]];
+    const dx = Math.min(hx - Math.max(a[0], b[0]), Math.max(lx - Math.min(a[0], b[0]), to[0] - from[0]));
+    const dy = Math.min(hy - Math.max(a[1], b[1]), Math.max(ly - Math.min(a[1], b[1]), to[1] - from[1]));
+    const r = (v: number) => Math.round(v * 1e4) / 1e4;
+    return [[r(a[0] + dx), r(a[1] + dy)], [r(b[0] + dx), r(b[1] + dy)]];
   };
   const endDrag = () => {
     if (drag.current?.moved && edit) edit.onMoveEnd(drag.current.no);
@@ -120,6 +133,14 @@ export function CameraMedia(props: MediaProps) {
     svg.current?.setPointerCapture(e.pointerId);
     drag.current = { no, end, moved: false };
     onSelect?.(no);
+  };
+  const grabLine = (s: Slot) => (e: RPointerEvent<SVGLineElement>) => {
+    if (edit?.adding) return;
+    e.stopPropagation();
+    onSelect?.(s.no);
+    if (!edit) return;
+    svg.current?.setPointerCapture(e.pointerId);
+    drag.current = { no: s.no, end: "line", moved: false, from: toRef(e), orig: [s.line[0], s.line[1]] };
   };
   const onKeyDown = (e: RKeyboardEvent) => {
     if (!edit) return;
@@ -172,9 +193,9 @@ export function CameraMedia(props: MediaProps) {
             <g key={s.no}>
               {sel && <line x1={ax} y1={ay} x2={bx} y2={by} stroke="var(--media-fg)" strokeWidth={w + 5 * u} strokeLinecap="round" />}
               <line x1={ax} y1={ay} x2={bx} y2={by} stroke={color} strokeWidth={w} strokeLinecap="round" strokeDasharray={dash} />
-              {onSelect && (
+              {(onSelect || edit) && (
                 <line x1={ax} y1={ay} x2={bx} y2={by} stroke="transparent" strokeWidth={16 * u}
-                  style={{ cursor: "pointer" }} onPointerDown={(e) => { if (!edit?.adding) { e.stopPropagation(); onSelect(s.no); } }} />
+                  style={{ cursor: edit && !edit.adding ? "move" : "pointer" }} onPointerDown={grabLine(s)} />
               )}
               {!crowded && (
                 <g style={{ cursor: onSelect ? "pointer" : "default" }}

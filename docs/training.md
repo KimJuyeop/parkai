@@ -1,4 +1,9 @@
-# 차량 검출 모델 학습 (st_yoloxn)
+# 차량 검출 모델 학습 (yolov2t_hf)
+
+현장 모델은 **yolov2t_hf** 하나다 (2026-11-18 기본, 2026-12-08 확정). 학습 흐름(1~6절)은 처음 검토한 st_yoloxn 과
+같고 설정 파일만 `tools/train/yolov2t_finetune.yaml` 이다. st_yoloxn·st_full_pc 가 나오는 절과 표는 모델을 고른
+과정의 기록이다 (해당 모델 패키지는 지웠다). `setup_wsl.sh` 가 받는 출발점은 아직 st_yoloxn 이라, 다시 학습할 때
+yolov2t 출발점(설정 파일 주석의 주소)으로 바꿔 확인한다.
 
 ST 사전학습 모델을 그대로 쓰면 현장 시점(천장 광각)의 차를 대부분 놓친다. 현장 사진으로 추가 학습한다.
 정답 박스는 기존 현장 YOLOv4가 자동으로 만든다. 사람이 박스를 그리지 않는다.
@@ -67,18 +72,18 @@ bash tools/train/setup_wsl.sh          # ~/st_train 에 Model Zoo, 가상환경,
 
 ## 5. 학습
 
-`tools/train/st_yoloxn_finetune.yaml` 을 복사해 `<HOME>`, `<SPLIT>` 경로를 바꾼다.
+`tools/train/yolov2t_finetune.yaml` 을 복사해 `<HOME>`, `<SPLIT>` 경로를 바꾼다.
 WSL 에서 윈도우 폴더는 `/mnt/c/Users/...` 로 보인다 (사진이 많으면 WSL 홈으로 복사하는 게 빠르다).
 
 ```sh
 . ~/st_train/venv/bin/activate
 cd ~/st_train/stm32ai-modelzoo-services/object_detection
 # 1) 학습
-python stm32ai_main.py --config-path /path/to/config --config-name st_yoloxn_finetune
+python stm32ai_main.py --config-path /path/to/config --config-name yolov2t_finetune
 # 2) 평가 → ONNX int8 양자화 → 양자화 모델 평가
 # 학습 결과(best_model.keras)가 있는 가장 최근 폴더 (평가 실행도 폴더를 만들어서 단순히 최신 폴더를 고르면 안 된다)
 OUT=$(dirname "$(ls -t tf/src/experiments_outputs/*/saved_models/best_model.keras | head -1)")/..
-python stm32ai_main.py --config-path /path/to/config --config-name st_yoloxn_finetune \
+python stm32ai_main.py --config-path /path/to/config --config-name yolov2t_finetune \
   operation_mode=chain_eqe model.model_path=$(realpath $OUT)/saved_models/best_model.keras
 ```
 
@@ -89,9 +94,9 @@ python stm32ai_main.py --config-path /path/to/config --config-name st_yoloxn_fin
 
 ## 6. 확인 → parkai 모델 패키지
 
-1. PC 확인용: 양자화된 `.onnx` 를 `models/st_yoloxn_car_480/model.onnx` 로, 보드용: `.nb` 를 `model.nb` 로
-2. `model.json` 은 이미 있다 (입력 NCHW float, 출력 3개 NCHW, 1클래스)
-3. 같은 사진으로 YOLOv4 와 비교: `python tools/compare_models.py <사진> --model models/st_yoloxn_car_480 --cfg ... --weights ...`
+1. PC 확인용: 양자화된 `.tflite` 를 `models/yolov2t_hf/model.tflite` 로, 보드용: `.nb` 를 `model.nb` 로 (7절)
+2. `model.json` 은 이미 있다 (입력 uint8 NHWC, 출력 1개 15x15x30, 1클래스, 격자 단위 앵커)
+3. 같은 사진으로 YOLOv4 와 비교: `python tools/compare_models.py <사진> --model models/yolov2t_hf --cfg ... --weights ...`
 
 첫 학습(2026-10-26): 카메라 993대 x 1장, 150회 57분. 시험 198화면 mAP 99.0% (int8 98.3%).
 샘플 12장 비교: YOLOv4 차량 89대 중 88대 찾음, YOLOv4 에 없는 박스 6.4% (학습 전 ST 모델 50.6% / 44.4%).

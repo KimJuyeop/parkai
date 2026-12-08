@@ -60,7 +60,7 @@ export function LineEditor({ cam, editing, allowStateColor = true }: {
         edit={editing.handlers} label={`${cam.ip} 스냅샷과 칸 선분`}
       />
       <div className="editor-hint">
-        선 추가 → {view.lenses > 1 ? "선을 그을 렌즈 영상에서 " : ""}두 점 클릭을 반복해 여러 칸을 이어서 추가 (번호는 비어 있는 작은 번호부터) · 흰 점을 끌어 위치 수정 · 선이나 번호를 눌러 선택 후 옆에서 종류 변경 · Delete 로 삭제 · 최대 {MAX_SLOTS}칸 (현재 {cam.slots.length}칸)
+        선 추가 → {view.lenses > 1 ? "선을 그을 렌즈 영상에서 " : ""}두 점 클릭을 반복해 여러 칸을 이어서 추가 (번호는 비어 있는 작은 번호부터) · 흰 점을 끌어 끝 위치 수정 · 선 가운데를 끌어 통째로 이동 · 선이나 번호를 눌러 선택 후 옆에서 종류 변경 · Delete 로 삭제 · 최대 {MAX_SLOTS}칸 (현재 {cam.slots.length}칸)
       </div>
     </div>
   );

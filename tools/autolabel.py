@@ -1,6 +1,6 @@
 """자동 라벨링: 기존 현장 YOLOv4(darknet)로 사진에 차량 박스를 붙인다.
 
-ST 모델(st_yoloxn) 추가 학습용 데이터를 만든다. 사람은 결과를 Label Studio에서 훑어보고 틀린 것만 고친다.
+차량 모델(yolov2t_hf) 추가 학습용 데이터를 만든다. 사람은 결과를 Label Studio에서 훑어보고 틀린 것만 고친다.
 
     python tools/autolabel.py <사진 폴더> --cfg yolo.cfg --weights yolov4_best.weights --out dataset
 
