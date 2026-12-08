@@ -76,11 +76,13 @@
 - 현장 PC가 보드와 같은 망인지(웹 접속, `ssh`)는 현장 가기 전에 확인한다
 - 새 번들이 보드에 없는 시스템 패키지를 요구하면 현장에서 설치할 수 없다. 의존성은 지금 것(시스템 OpenCV·numpy·stai_mpu + 번들 wheel)으로 고정한다
 
-## 새 보드 설치 (STM32MP257F-EV1, ST 기본 이미지, 인터넷 되는 곳)
+## 새 보드 설치 (STM32MP257F-DK, 인터넷 되는 곳)
 
 `install.sh` 하나로 시스템 패키지(OpenCV 등)·X-LINUX-AI(NPU)·프로그램·모델·설정·서비스를 모두 설치한다.
 
-1. 보드에 ST STM32MP2 Starter Package **mpu-v26.06.10** 을 굽는다 (첫 현장 보드와 같은 판). 받은 그대로의 보드가
+1. 보드에 ST STM32MP2 Starter Package **mpu-v26.06.10** 을 굽는다 (첫 현장 보드와 같은 판). st.com STM32MP2Starter 의
+   MP2-START-A35-TD → Select version → v6.2.1 (Get latest 는 더 새 판이라 안 됨). 구울 때 플래시 설정 파일은 보드에 맞게
+   (`dk` 가 든 것). 받은 그대로의 보드가
    옛 판(`openstlinux-24-10-18`, 저장소 6.0)일 수 있다: `cat /etc/os-release` 로 확인. 다른 판이면 install.sh 가 멈춘다
 2. PC 명령 창: `scp parkai-<빌드>-stm32mp25.tar.gz root@<보드 IP>:/tmp/` (설정 파일도 넣을 거면 같이 복사)
 3. 보드: `cd /tmp && tar xzf parkai-<빌드>-stm32mp25.tar.gz && cd parkai-0.1.0-stm32mp25 && ./install.sh --board <보드 이름> --config /tmp/<설정 파일>`

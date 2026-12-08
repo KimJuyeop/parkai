@@ -43,7 +43,9 @@
 - 즉시 응답이 필요한 명령(테스트 판정 등)은 워커의 내부 유닉스 소켓으로 전달 (예정).
 - 웹 포트 80은 `CAP_NET_BIND_SERVICE`로 열고 root로 실행하지 않는다.
 
-### 하드웨어 (STM32MP257F-EV1)
+### 하드웨어 (STM32MP257F-DK)
+
+개발·현장 보드는 Discovery Kit(`st,stm32mp257f-dk`)다. 처음 문서에 EV1 로 적었던 것을 2026-12-08 보드에서 확인해 고쳤다.
 
 | 항목 | 영향 |
 |---|---|
@@ -341,7 +343,7 @@ OpenSTLinux 6.6 (scarthgap, `mpu-v26.06.10`), 저장소 `packages.openstlinux.st
   - 저장소 `packages.openstlinux.st.com/6.2.1` + `extra.packages.openstlinux.st.com/AINPU/6.2` (서명 키는 기본 저장소 것)
   - X-LINUX-AI 6.2.0: `python3-libstai-mpu`, `libstai-mpu6`, `libstai-mpu-ovx6`(.nb 를 NPU 로 실행),
     `libovxkernels-gcnano`, `libstai-mpu-tools`, `x-linux-ai-benchmark`. `x-linux-ai-tool` 은 쓰지 않았다
-  - 같은 EV1 이라도 ST 기본 이미지가 옛 판(`openstlinux-24-10-18`, 저장소 6.0, 커널 6.6.48)인 보드가 있다.
+  - 같은 DK 라도 ST 기본 이미지가 옛 판(`openstlinux-24-10-18`, 저장소 6.0, 커널 6.6.48)인 보드가 있다.
     이 판은 위 패키지가 없고 model.nb 도 맞지 않으므로 mpu-v26.06.10 Starter Package 로 다시 굽는다
   - 새 보드는 시계가 틀려(2024-02-27) apt 가 저장소를 '아직 유효하지 않음' 으로 거부한다. `install.sh` 가 맞춘다
 - 보드 시계는 UTC. 화면과 주고받는 시각은 항상 시간대를 붙인다.

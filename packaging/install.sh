@@ -4,7 +4,7 @@
 # 번들 안에서 root 로:
 #   ./install.sh [--board 보드명] [--config 설정.json] [--no-apt] [--any-os]
 #
-# - 새 보드 (STM32MP257F-EV1, ST Starter Package mpu-v26.06.10 을 구운 것, 인터넷 됨): 시계를 맞추고
+# - 새 보드 (STM32MP257F-DK 등 STM32MP25, ST Starter Package mpu-v26.06.10 을 구운 것, 인터넷 됨): 시계를 맞추고
 #   시스템 패키지(OpenCV 등)와 X-LINUX-AI(NPU)를 apt 로 깔고, 프로그램·모델·설정·서비스까지 한 번에 설치한다
 # - 업데이트 (현장, 인터넷 없음): 시스템 패키지가 이미 있으면 apt 는 건너뛰고 번들 파일만으로 설치한다
 # - 다시 실행해도 된다 (이미 된 것은 건너뜀). 설정·기록 이미지(/var/lib/parkai)는 유지한다

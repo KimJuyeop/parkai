@@ -5,7 +5,7 @@
 
 | 항목 | 버전 | 상태 |
 |---|---|---|
-| 칩 | STM32MP257F (개발: STM32MP257F-EV1, 양산 보드는 칩 동일) | 확정 |
+| 칩 | STM32MP257F (개발·첫 현장 보드: STM32MP257F-DK Discovery Kit, 2026-12-08 확인. 양산 보드는 칩 동일) | 확정 |
 | STM32MPU Ecosystem | v6.2.1 | 확정 |
 | OpenSTLinux | 6.6 scarthgap, `openstlinux-6.6-yocto-scarthgap-mpu-v26.06.10` | 확정 (보드 확인) |
 | Python (보드) | 3.12.12 | 확정 (보드 확인) |
