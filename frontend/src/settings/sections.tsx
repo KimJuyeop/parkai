@@ -318,6 +318,13 @@ export function ProfilesFields() {
 const isFullView = (views: CameraProfile["views"]) =>
   views.length === 1 && views[0].every((v, i) => Math.abs(v - [0, 0, 1, 1][i]) < 1e-6);
 
+/** 분석 영역 바로 고르기. 4분할은 어안 카메라의 쿼드뷰(한 사진에 펼친 화면 4개) */
+const VIEW_PRESETS: { name: string; views: CameraProfile["views"] }[] = [
+  { name: "전체", views: [[0, 0, 1, 1]] },
+  { name: "좌우 2분할", views: [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]] },
+  { name: "4분할 (어안 쿼드뷰)", views: [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]] },
+];
+
 /**
  * 분석 영역: 보통은 렌즈 사진 전체라 접어 둔다. 한 사진에 화면이 여러 개 들어오는 카메라
  * (2분할 출력, 어안 카메라의 여러 화면 보기 등)만 나눈다. 나눠 둔 프로필은 펼쳐서 보인다.
@@ -331,14 +338,19 @@ function ViewsFields({ profile, onChange }: { profile: CameraProfile; onChange: 
         분석 영역 <span className="meta">· {full ? "렌즈 사진 전체" : `렌즈마다 ${profile.views.length}개로 나눔`}</span>
       </summary>
       <div className="more__body">
-        <span className="meta">한 사진에 화면이 여러 개 들어오는 카메라(2분할 출력, 어안 카메라의 여러 화면 보기 등)만 나눕니다. 나눈 영역은 따로 판정합니다.</span>
+        <span className="meta">한 사진에 화면이 여러 개 들어오는 카메라(2분할 출력, 어안 카메라의 쿼드뷰 등)만 나눕니다. 영역마다 따로 모델에 넣어 차가 더 크게 들어가고, 화면 표시와 선은 사진 전체 그대로입니다.</span>
+        <span className="row row--wrap gap-1">
+          {VIEW_PRESETS.map((pr) => (
+            <button key={pr.name} type="button" className="btn btn--ghost" onClick={() => onChange(pr.views)}>{pr.name}</button>
+          ))}
+        </span>
         <div className="more__row">
           <Field label="렌즈 사진 대비 % (x,y,가로,세로; …)" className="more__field">
             <TextInput mono value={profile.views.map((v) => v.map(pct).join(",")).join("; ")} onCommit={(v) => {
               const views = v.split(";").map((s) => s.trim()).filter(Boolean).map((s) => s.split(",").map((n) => Number(n) / 100));
               const bad = !views.length || views.some((x) => x.length !== 4 || x.some(Number.isNaN)
                 || x[0] < 0 || x[1] < 0 || x[2] <= 0 || x[3] <= 0 || x[0] + x[2] > 1.0001 || x[1] + x[3] > 1.0001);
-              if (bad) return toast("예: 0,0,100,100 (전체) · 0,0,50,50; 50,0,50,50 (위 절반 두 화면)");
+              if (bad) return toast("예: 0,0,100,100 (전체) · 0,0,50,100; 50,0,50,100 (좌우 2분할)");
               onChange(views as CameraProfile["views"]);
             }} />
           </Field>
@@ -349,9 +361,9 @@ function ViewsFields({ profile, onChange }: { profile: CameraProfile; onChange: 
   );
 }
 
-/** 렌즈 사진(16:9로 표시) 안의 분석 영역 */
+/** 렌즈 사진(화면의 렌즈 자리와 같은 4:3으로 표시) 안의 분석 영역 */
 function ViewsPreview({ profile }: { profile: CameraProfile }) {
-  const [rw, rh] = [1600, 900];
+  const [rw, rh] = [1600, 1200];
   return (
     <div className="views-preview stack gap-1-5">
       <span className="meta">렌즈 {profile.lenses}개 × 분석 영역 {profile.views.length}개</span>

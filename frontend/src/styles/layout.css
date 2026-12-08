@@ -102,9 +102,12 @@
 /* 렌즈 여러 개를 나란히 (모니터링 카드, 큰 창, 선 편집기) */
 .lenses { position: relative; display: flex; align-items: flex-start; gap: var(--sp-half); background: var(--media); }
 /* 렌즈 한 장 = 전체 폭 / --slots (렌즈 수, 최소 2). 렌즈 1개는 2개짜리의 렌즈 1 자리에, 오른쪽은 '렌즈 없음' */
-.lenses > .media,
-.lenses__empty { flex: 0 0 calc((100% - (var(--slots, 2) - 1) * var(--sp-half)) / var(--slots, 2)); min-width: 0; }
-.lenses__empty { align-self: stretch; display: flex; align-items: center; justify-content: center; background: var(--media-tag); color: var(--media-fg); opacity: 0.6; font-size: var(--fs-meta); }
+.lens-slot,
+.lenses__empty { flex: 0 0 calc((100% - (var(--slots, 2) - 1) * var(--sp-half)) / var(--slots, 2)); min-width: 0; aspect-ratio: 4 / 3; }
+/* 렌즈 자리(4:3) 안에 사진을 비율대로: 폭은 자리 폭, 단 높이가 자리를 넘으면 (정사각형 어안 등) 폭을 줄인다 */
+.lens-slot { display: flex; align-items: center; justify-content: center; }
+.lens-slot > .media { width: 100%; max-width: calc(75% * var(--ar)); }
+.lenses__empty { display: flex; align-items: center; justify-content: center; background: var(--media-tag); color: var(--media-fg); opacity: 0.6; font-size: var(--fs-meta); }
 .slot-tag { font-family: var(--font-mono); font-weight: 600; fill: var(--media-fg); }
 
 /* 선 편집기 바 */

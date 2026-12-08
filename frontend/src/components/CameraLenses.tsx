@@ -71,5 +71,11 @@ function LensPane({ url, message, loadedMessage, errorMessage = "영상을 불�
 }) {
   const img = useLiveImage(url);
   const msg = message ?? (!img.src ? (!url || img.error ? errorMessage : loadingMessage) : loadedMessage ?? null);
-  return <CameraMedia {...rest} size={img.size ?? DEFAULT_SIZE} imageSrc={img.src} message={msg} />;
+  const [w, h] = img.size ?? DEFAULT_SIZE;
+  // 렌즈 자리는 4:3 상자. 사진은 비율대로 상자 안에 들어간다 (가로로 길면 위아래, 정사각형 어안은 양옆이 빈다)
+  return (
+    <div className="lens-slot" style={{ "--ar": w / h } as CSSProperties}>
+      <CameraMedia {...rest} size={[w, h]} imageSrc={img.src} message={msg} />
+    </div>
+  );
 }

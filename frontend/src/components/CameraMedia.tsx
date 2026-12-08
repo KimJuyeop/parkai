@@ -150,8 +150,10 @@ export function CameraMedia(props: MediaProps) {
         style={{ cursor: edit?.adding ? "crosshair" : "default" }}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}
         onKeyDown={onKeyDown}>
-        {views && views.length > 1 && views.slice(1).map((v, i) => (
-          <line key={i} x1={v[0] * W} y1={v[1] * H} x2={v[0] * W} y2={(v[1] + v[3]) * H} stroke="var(--media-line)" strokeWidth={u} strokeDasharray={`${4 * u} ${4 * u}`} />
+        {/* 분석 영역 경계 (2개 이상일 때). 좌우·4분할 모두 보이게 영역마다 테두리 */}
+        {views && views.length > 1 && views.map((v, i) => (
+          <rect key={i} x={v[0] * W} y={v[1] * H} width={v[2] * W} height={v[3] * H} fill="none"
+            stroke="var(--media-line)" strokeWidth={u} strokeDasharray={`${4 * u} ${4 * u}`} />
         ))}
         {dets?.map((d, i) => (
           <rect key={i} x={d[0] * W} y={d[1] * H} width={(d[2] - d[0]) * W} height={(d[3] - d[1]) * H} fill="none"
