@@ -1,59 +1,174 @@
 #!/bin/sh
-# parkai 설치 스크립트 (초안)
+# parkai 설치: 새 보드 준비부터 업데이트까지 이 스크립트 하나로 한다.
 #
-# 번들 안에서 실행:   sudo ./install.sh [--board 보드명]
-# 네트워크 없이 번들 안의 파일만으로 설치한다.
+# 번들 안에서 root 로:
+#   ./install.sh [--board 보드명] [--config 설정.json] [--no-apt]
 #
-# TODO
-#  - 보드 판별 후 보드 프로필 선택
-#  - X-LINUX-AI 설치 여부 확인 (오프라인 .deb 포함 여부 결정 후)
-#  - 고정 IP 설정, SSH 정책 (root 비밀번호는 6단계에서 없을 때 정할지 묻는다. 기본 건너뜀)
-#  - sha256 검증
+# - 새 보드 (STM32MP257F-EV1, ST 기본 이미지, 인터넷 됨): 시스템 패키지(OpenCV 등)와 X-LINUX-AI(NPU)를
+#   apt 로 깔고, 프로그램·모델·설정·서비스까지 한 번에 설치한다
+# - 업데이트 (현장, 인터넷 없음): 시스템 패키지가 이미 있으면 apt 는 건너뛰고 번들 파일만으로 설치한다
+# - 다시 실행해도 된다 (이미 된 것은 건너뜀). 설정·기록 이미지(/var/lib/parkai)는 유지한다
+#
+#   --board 보드명   담당 보드 이름 (카메라의 담당 보드와 비교. 비우면 모든 카메라 처리)
+#   --config 파일    이 설정 파일을 넣는다 (웹 '설정 파일 내보내기' 파일이나 다른 보드의 config.json).
+#                    지금 설정은 config.json.before-<시각> 으로 남긴다
+#   --no-apt         시스템 패키지를 설치하지 않는다 (없으면 멈춤)
+#
+# 시험용으로 설치 위치를 바꿀 수 있다: PARKAI_PREFIX, PARKAI_DATA, PARKAI_RUN, PARKAI_ETC
+#
+# TODO: 고정 IP, SSH 정책, 번들 sha256 확인
 set -eu
 
 APP=parkai
-PREFIX=/opt/$APP
-DATA=/var/lib/$APP
+PREFIX=${PARKAI_PREFIX:-/opt/$APP}
+DATA=${PARKAI_DATA:-/var/lib/$APP}
+RUN=${PARKAI_RUN:-/run/$APP}
+ETC=${PARKAI_ETC:-/etc}
 HERE=$(cd "$(dirname "$0")" && pwd)
 VERSION=$(cat "$HERE/VERSION")
 BOARD=""
+CONFIG_IN=""
+NO_APT=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --board) BOARD="$2"; shift 2 ;;
+    --config) CONFIG_IN=$(cd "$(dirname "$2")" && pwd)/$(basename "$2"); shift 2 ;;
+    --no-apt) NO_APT=1; shift ;;
     *) echo "알 수 없는 옵션: $1"; exit 1 ;;
   esac
 done
 
 [ "$(id -u)" -eq 0 ] || { echo "root로 실행하세요 (su -)"; exit 1; }
+if [ -n "$CONFIG_IN" ] && [ ! -f "$CONFIG_IN" ]; then echo "설정 파일이 없습니다: $CONFIG_IN"; exit 1; fi
 
-echo "[1/6] 계정과 폴더"
+N=0
+TOTAL=10
+step() { N=$((N + 1)); echo; echo "[$N/$TOTAL] $*"; }
+
+echo "parkai $VERSION 설치"
+
+step "보드 확인"
+if [ -r /proc/device-tree/model ]; then echo "보드: $(tr -d '\0' < /proc/device-tree/model)"; else echo "보드: 알 수 없음"; fi
+grep -E '^(PRETTY_NAME|VERSION_ID|BUILD_ID)=' /etc/os-release 2>/dev/null || true
+grep -q "st,stm32mp25" /proc/device-tree/compatible 2>/dev/null \
+  || echo "경고: STM32MP25 보드가 아닙니다. 설치는 하지만 NPU 모델이 돌지 않을 수 있습니다"
+[ -e /dev/galcore ] || echo "경고: NPU 장치(/dev/galcore)가 없습니다"
+
+step "시스템 패키지 (OpenCV, numpy, X-LINUX-AI)"
+# 보드 Python 에 있어야 하는 것: OpenCV·numpy (시스템 패키지를 venv 에서 그대로 씀), venv·ensurepip (venv 만들기),
+# zoneinfo (pydantic. Yocto 는 표준 모듈을 패키지별로 쪼개 python3-modules 가 없으면 빠짐), stai_mpu (NPU)
+have_base() { python3 -c "import cv2, numpy, venv, ensurepip, zoneinfo" >/dev/null 2>&1; }
+have_npu() { python3 -c "import stai_mpu" >/dev/null 2>&1; }
+if have_base && have_npu; then
+  echo "이미 있음"
+elif [ "$NO_APT" -eq 1 ]; then
+  echo "없음: OpenCV·numpy·Python 표준 모듈 또는 stai_mpu (--no-apt 라 설치하지 않음)"
+  exit 1
+else
+  echo "없는 것을 apt 로 설치합니다 (인터넷 필요, 몇 분 걸림)"
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update || { echo "apt-get update 실패: 보드의 인터넷 연결을 확인하세요"; exit 1; }
+  if ! have_base; then
+    # 첫 평가보드에서 확인한 목록 (docs/design.md '보드 준비')
+    apt-get install -y python3-opencv python3-pip python3-requests python3-pydantic python3-modules
+  fi
+  if ! have_npu; then
+    # ST 위키 X-LINUX-AI Starter package: x-linux-ai-tool 을 깔면 AI 저장소가 생기고, 다시 update 한 뒤 설치.
+    # packagegroup-x-linux-ai-npu 는 NPU 실행에 필요한 최소 묶음 (demo 묶음은 화면 예제까지 깔아서 쓰지 않음)
+    if ! command -v x-linux-ai >/dev/null 2>&1; then
+      apt-get install -y x-linux-ai-tool || {
+        echo "x-linux-ai-tool 을 찾지 못했습니다. 이 OS 버전의 저장소에 X-LINUX-AI 가 없을 수 있습니다"
+        echo "기존 보드의 /etc/apt/sources.list.d/ 에서 AI 저장소 줄을 확인하세요"
+        exit 1
+      }
+      apt-get update
+    fi
+    apt-get install -y packagegroup-x-linux-ai-npu
+    have_npu || apt-get install -y python3-libstai-mpu || true
+  fi
+  have_base || { echo "설치 실패: OpenCV·numpy·Python 표준 모듈"; exit 1; }
+  have_npu || { echo "설치 실패: stai_mpu. 'x-linux-ai -l' 로 패키지 목록을 확인하세요"; exit 1; }
+fi
+command -v x-linux-ai >/dev/null 2>&1 && x-linux-ai -v 2>/dev/null || true
+
+step "계정과 폴더"
 id $APP >/dev/null 2>&1 || useradd --system --no-create-home --shell /sbin/nologin $APP
 mkdir -p "$PREFIX" "$DATA/models" "$DATA/results"
 
-echo "[2/6] 프로그램 복사 ($VERSION)"
+step "프로그램 복사 ($VERSION)"
 DEST="$PREFIX/$VERSION"
 rm -rf "$DEST"
 mkdir -p "$DEST"
 cp -r "$HERE/app/." "$DEST/"
 
-echo "[3/6] Python 환경 (오프라인 wheel)"
+step "Python 환경 (번들 wheel, 인터넷 안 씀)"
 # 시스템 패키지(OpenCV, numpy, stai_mpu)를 그대로 쓰기 위해 --system-site-packages
 python3 -m venv --system-site-packages "$DEST/venv"
 # 라이브러리는 번들에 고정한 버전을 venv 에 깐다. --ignore-installed 가 없으면 보드 시스템에 이미 있는
 # fastapi·pydantic 등을 그대로 써서 보드마다 버전이 달라진다 (첫 현장 보드: 시스템의 fastapi 0.161.1 을 씀)
-"$DEST/venv/bin/pip" install --no-index --find-links "$HERE/wheels" --ignore-installed -r "$HERE/requirements-board.txt"
+"$DEST/venv/bin/pip" install -q --no-index --find-links "$HERE/wheels" --ignore-installed -r "$HERE/requirements-board.txt"
 # 소스 폴더가 아니라 미리 만든 wheel 을 설치한다 (소스 설치는 setuptools 가 필요한데 오프라인 번들에 없음).
 # 의존성은 위에서 깔았고 numpy·OpenCV 는 시스템 것을 쓰므로 --no-deps
-"$DEST/venv/bin/pip" install --no-index --find-links "$HERE/wheels" --no-deps parkai
-"$DEST/venv/bin/python" -c "import fastapi, pydantic; print('라이브러리:', 'fastapi', fastapi.__version__, 'pydantic', pydantic.VERSION)"
+"$DEST/venv/bin/pip" install -q --no-index --find-links "$HERE/wheels" --no-deps --ignore-installed parkai
+PY="$DEST/venv/bin/python"
+"$PY" -c "import fastapi, pydantic; print('라이브러리:', 'fastapi', fastapi.__version__, 'pydantic', pydantic.VERSION)"
 
-echo "[4/6] 설정"
-if [ ! -f "$DATA/config.json" ]; then
+step "검출 모델"
+# 번들의 models/<이름>/ (model.json + model.nb) 을 넣는다. 같은 파일이면 건너뛰고, 번들에 없는 모델은 그대로 둔다
+if [ -d "$HERE/models" ]; then
+  for m in "$HERE"/models/*/; do
+    [ -d "$m" ] || continue
+    name=$(basename "$m")
+    dst="$DATA/models/$name"
+    same=1
+    for f in "$m"*; do cmp -s "$f" "$dst/$(basename "$f")" || same=0; done
+    if [ "$same" -eq 1 ]; then
+      echo "$name: 이미 같음"
+    else
+      rm -rf "$dst.tmp" && cp -r "$m" "$dst.tmp" && rm -rf "$dst" && mv "$dst.tmp" "$dst"
+      echo "$name: 설치"
+    fi
+  done
+else
+  echo "번들에 모델이 없습니다 (기존 모델 그대로)"
+fi
+
+step "설정"
+# 설정 파일 검사: 읽히는지, 카메라 수, 비밀번호를 넣어야 할 곳 (비밀번호 없이 내보낸 파일)
+check_config() {
+  "$PY" - "$1" <<'EOF'
+import sys
+from parkai.core.config import load_config
+try:
+    c = load_config(sys.argv[1])
+except (OSError, ValueError) as e:
+    why = str(e).strip().splitlines()[0][:200] if str(e).strip() else type(e).__name__
+    sys.exit(f"설정 파일 오류: {why}")
+print(f"카메라 {len(c.cameras)}대, 담당 보드 '{c.site.board_name or '(모두)'}', 모델 {c.detection.model}")
+need = [f"프로필 {n}" for n, p in c.camera_profiles.items()
+        if p.auth != "none" and not p.password and any(x.profile == n and not x.own_account for x in c.cameras)]
+need += [f"카메라 {x.ip}" for x in c.cameras
+         if x.own_account and not x.password and c.camera_profiles[x.profile].auth != "none"]
+if need:
+    print("비밀번호를 넣어야 할 곳 (웹 시스템 설정·카메라 설정): " + ", ".join(need))
+EOF
+}
+if [ -n "$CONFIG_IN" ]; then
+  check_config "$CONFIG_IN" >/dev/null || { echo "설정 파일을 읽을 수 없습니다: $CONFIG_IN"; exit 1; }
+  if [ -f "$DATA/config.json" ]; then
+    keep="$DATA/config.json.before-$(date +%Y%m%d_%H%M%S)"
+    cp -p "$DATA/config.json" "$keep"
+    echo "지금 설정은 $keep 로 남김"
+  fi
+  cp "$CONFIG_IN" "$DATA/config.json"
+  echo "넣음: $CONFIG_IN"
+elif [ ! -f "$DATA/config.json" ]; then
   cp "$HERE/app/examples/config.default.json" "$DATA/config.json"
+  echo "새 설정 (카메라 없음, 카메라 프로필 예시만)"
 fi
 if [ -n "$BOARD" ]; then
-  "$DEST/venv/bin/python" - "$DATA/config.json" "$BOARD" <<'EOF'
+  "$PY" - "$DATA/config.json" "$BOARD" <<'EOF'
 import json, sys
 p, board = sys.argv[1:]
 c = json.load(open(p, encoding="utf-8"))
@@ -61,14 +176,25 @@ c.setdefault("site", {})["board_name"] = board
 json.dump(c, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 EOF
 fi
+# 읽히는 설정이면 백업(config.json.bak)도 같게 둔다. 깨진 설정이면 백업을 덮어쓰지 않는다 (웹이 백업으로 되살림)
+if check_config "$DATA/config.json"; then
+  cp "$DATA/config.json" "$DATA/config.json.bak"
+else
+  echo "경고: config.json 을 읽을 수 없습니다. 백업이 있으면 웹이 되살립니다"
+fi
+MODEL=$("$PY" -c "import sys; from parkai.core.config import load_config_safe; print(load_config_safe(sys.argv[1])[0].detection.model or '')" "$DATA/config.json" 2>/dev/null || true)
+if [ -n "$MODEL" ] && [ ! -f "$DATA/models/$MODEL/model.nb" ]; then
+  echo "경고: 설정의 모델 '$MODEL' 의 model.nb 가 없습니다 ($DATA/models/$MODEL). 워커가 시작하지 못합니다"
+fi
 chown -R $APP:$APP "$DATA"
 chmod 600 "$DATA/config.json"
+[ -f "$DATA/config.json.bak" ] && chmod 600 "$DATA/config.json.bak"
 
-echo "[5/6] 서비스"
+step "서비스"
 PREV=$(readlink "$PREFIX/current" 2>/dev/null || true)
 # 시스템 로그는 RAM 에만, 50MB 까지 (SD카드에 쓰지 않음)
-mkdir -p /etc/systemd/journald.conf.d
-cp "$HERE/journald/parkai.conf" /etc/systemd/journald.conf.d/parkai.conf
+mkdir -p "$ETC/systemd/journald.conf.d"
+cp "$HERE/journald/parkai.conf" "$ETC/systemd/journald.conf.d/parkai.conf"
 systemctl restart systemd-journald || true
 if [ -n "$PREV" ] && [ "$PREV" != "$DEST" ]; then ln -sfn "$PREV" "$PREFIX/previous"; fi
 ln -sfn "$DEST" "$PREFIX/current"
@@ -77,12 +203,13 @@ ln -sfn "$DEST" "$PREFIX/current"
 for d in $(ls -1dt $(find "$PREFIX" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*') | tail -n +4); do
   [ "$d" = "$DEST" ] || [ "$d" = "$PREV" ] || rm -rf "$d"
 done
-cp "$HERE/systemd/"*.service /etc/systemd/system/
+mkdir -p "$ETC/systemd/system"
+cp "$HERE/systemd/"*.service "$ETC/systemd/system/"
 systemctl daemon-reload
-systemctl enable --now parkai-worker parkai-web
+systemctl enable parkai-worker parkai-web
 systemctl restart parkai-worker parkai-web
 
-echo "[6/6] 보드 root 비밀번호"
+step "보드 root 비밀번호"
 # ST 기본 이미지는 root 비밀번호가 없어 같은 망의 누구나 SSH 로 root 접속이 된다. 없으면 정할지 묻는다.
 # 기본은 건너뜀(Enter): 보드 SSH 설정을 시험 보드에서 확인하기 전에는 원격 현장 접속이 막힐 수 있어서.
 # 비밀번호 칸: /etc/passwd 가 x 면 /etc/shadow 에 있다
@@ -112,6 +239,50 @@ else
   echo "경고: root 비밀번호가 없습니다 (입력 창이 없어 건너뜀). ssh 로 들어가 passwd root 로 정하세요"
 fi
 
+step "동작 확인 (최대 60초)"
+# 워커가 새로 쓴 상태(status.json)와 웹 응답을 본다. 실패해도 설치는 끝난 것이라 멈추지 않고 알린다
+OK=1
+"$PY" - "$RUN/status.json" "$VERSION" <<'EOF' || OK=0
+import json, os, sys, time, urllib.request
+path, version = sys.argv[1:]
+start = time.time()
+st = None
+while time.time() - start < 60:
+    try:
+        if os.path.getmtime(path) >= start:
+            st = json.load(open(path, encoding="utf-8"))
+            break
+    except (OSError, ValueError):
+        pass
+    time.sleep(2)
+bad = False
+if st is None:
+    print("워커: 60초 안에 상태가 나오지 않았습니다")
+    bad = True
+else:
+    cams = st.get("cameras", {})
+    ok = sum(1 for c in cams.values() if c.get("status") == "ok")
+    print(f"워커: 빌드 {st.get('version')}, 모델 {st.get('model')}, 카메라 {ok}/{len(cams)}대 정상, 사이클 {st.get('cycle_sec')}초")
+    for k, label in (("model_error", "모델 오류"), ("config_warning", "설정")):
+        if st.get(k):
+            print(f"  {label}: {st[k]}")
+            bad = True
+try:
+    with urllib.request.urlopen("http://127.0.0.1/api/v1/system", timeout=5) as r:
+        sysinfo = json.load(r)
+    print(f"웹: 정상 (빌드 {sysinfo.get('version')})")
+    bad = bad or sysinfo.get("version") != version
+except Exception as e:
+    print(f"웹: 응답 없음 ({e})")
+    bad = True
+sys.exit(1 if bad else 0)
+EOF
+if [ "$OK" -eq 0 ]; then
+  echo "확인 필요: 워커 로그 (최근 15줄)"
+  journalctl -u parkai-worker -n 15 --no-pager 2>/dev/null || true
+fi
+
+echo
 echo "설치 완료: $VERSION  (웹: http://<보드 IP>/)"
 if [ -n "$PREV" ] && [ "$PREV" != "$DEST" ]; then
   echo "이전 빌드: $(basename "$PREV")"

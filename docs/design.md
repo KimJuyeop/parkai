@@ -234,7 +234,11 @@ API는 `/api/v1` 아래 REST. 화면은 React + TypeScript(`frontend/`)이고, P
 
 ## 7. 패키징과 배포
 
-- 오프라인 번들 하나: 앱 + Python wheel(cp312, aarch64) + 모델 + systemd + `install.sh`
+- 오프라인 번들 하나: 앱 + Python wheel(cp312, aarch64) + 모델(model.nb) + systemd + `install.sh`
+  - `install.sh` 하나로 새 보드와 업데이트를 모두 한다 (2026-12-08). 시스템 패키지(OpenCV·X-LINUX-AI)가 없으면
+    apt 로 설치하고(인터넷 필요, 새 보드), 있으면 건너뛴다(현장). 모델·설정(`--config`)·서비스·root 비밀번호·
+    동작 확인까지 한다. 순서는 field_test.md '새 보드 설치'
+  - model.nb 는 git 에 넣지 않으므로 번들을 만드는 PC 의 `models/<이름>/` 에 두고 만든다
   - 라이브러리 버전은 `packaging/requirements-board.txt` 로 고정한다. 고정하지 않으면 번들을 만든 날의 최신 버전이 들어가
     현장 업데이트가 라이브러리까지 바꾼다 (2026-11-19, 같은 날 만든 PC 개발 환경과 번들의 pydantic 버전이 달랐다)
     설치는 이 버전들을 venv 에 `--ignore-installed` 로 깐다. 보드 시스템에 fastapi 등이 이미 있으면 그것을 써서

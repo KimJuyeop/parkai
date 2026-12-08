@@ -1,11 +1,13 @@
 #!/bin/sh
-# 오프라인 설치 번들 생성 (초안). PC(Linux/WSL)에서 실행.
+# 설치 번들 생성. PC(Linux/WSL)에서 실행.
 #
 #   ./packaging/build_bundle.sh
 #   -> packaging/out/parkai-<버전>-stm32mp25.tar.gz
 #
 # 보드용 wheel은 aarch64 / cp312 기준으로 받는다.
-# OpenCV, numpy, stai_mpu는 보드 시스템 패키지(X-LINUX-AI)를 사용하므로 제외.
+# OpenCV, numpy, stai_mpu는 보드 시스템 패키지(X-LINUX-AI)를 사용하므로 제외 (새 보드는 install.sh 가 apt 로 설치).
+# 검출 모델: MODELS_DIR(기본 models/) 아래 model.json 과 model.nb 가 둘 다 있는 폴더를 넣는다.
+#   model.nb 는 git 에 넣지 않으므로 번들을 만들 PC 의 models/<이름>/ 에 두고 만든다
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -35,7 +37,31 @@ mkdir -p "$STAGE/app/tools"
 cp "$ROOT/tools/compare_judge.py" "$ROOT/tools/bench_model.py" "$ROOT/tools/load_test.py" \
   "$ROOT/tools/collect_snapshots.py" "$ROOT/tools/fake_server.py" "$STAGE/app/tools/"
 mkdir -p "$STAGE/app/examples"
-cp "$ROOT/examples/config.example.json" "$STAGE/app/examples/config.default.json"
+# 새 보드 기본 설정: 예시 설정에서 카메라·담당 보드·서버 주소를 비운다 (카메라 프로필 예시만 남김)
+python3 - "$ROOT/examples/config.example.json" "$STAGE/app/examples/config.default.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+d["cameras"] = []
+d["site"] = {"board_name": ""}
+d["server"]["base_url"] = ""
+d["server"]["enabled"] = False
+d["indicator"]["enabled"] = False
+json.dump(d, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PY
+
+# 검출 모델 (보드용 model.nb + model.json)
+MODELS_DIR=${MODELS_DIR:-$ROOT/models}
+for d in "$MODELS_DIR"/*/; do
+  [ -d "$d" ] || continue
+  name=$(basename "$d")
+  if [ -f "$d/model.json" ] && [ -f "$d/model.nb" ]; then
+    mkdir -p "$STAGE/models/$name"
+    cp "$d/model.json" "$d/model.nb" "$STAGE/models/$name/"
+    echo "모델 포함: $name ($(du -k "$d/model.nb" | cut -f1)KB)"
+  else
+    echo "모델 제외 (model.nb 없음): $name" >&2
+  fi
+done
 
 # 보드용 wheel (numpy는 시스템 패키지 사용). 버전은 requirements-board.txt 로 고정
 python3 -m pip download --dest "$STAGE/wheels" \

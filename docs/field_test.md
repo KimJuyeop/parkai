@@ -56,7 +56,7 @@
 
 ## 현장에 가져갈 것
 
-- 설치 번들(`parkai-<버전>-stm32mp25.tar.gz`), 모델 폴더 `yolov2t_hf`
+- 설치 번들(`parkai-<버전>-stm32mp25.tar.gz`, 모델 포함)
 - 노트북: PuTTY, 웹 브라우저, 미리 만든 현장 설정 파일, 이 목록
 - 현장 정보: 카메라 IP·기종·계정·스냅샷 주소, 서버 주소, 보드에 줄 IP
 
@@ -76,15 +76,28 @@
 - 현장 PC가 보드와 같은 망인지(웹 접속, `ssh`)는 현장 가기 전에 확인한다
 - 새 번들이 보드에 없는 시스템 패키지를 요구하면 현장에서 설치할 수 없다. 의존성은 지금 것(시스템 OpenCV·numpy·stai_mpu + 번들 wheel)으로 고정한다
 
+## 새 보드 설치 (STM32MP257F-EV1, ST 기본 이미지, 인터넷 되는 곳)
+
+`install.sh` 하나로 시스템 패키지(OpenCV 등)·X-LINUX-AI(NPU)·프로그램·모델·설정·서비스를 모두 설치한다.
+
+1. 보드에 ST Starter Package 를 굽는다 (첫 보드와 같은 OpenSTLinux 6.6. 다르면 NPU 모델이 안 올라갈 수 있음)
+2. PC 명령 창: `scp parkai-<빌드>-stm32mp25.tar.gz root@<보드 IP>:/tmp/` (설정 파일도 넣을 거면 같이 복사)
+3. 보드: `cd /tmp && tar xzf parkai-<빌드>-stm32mp25.tar.gz && cd parkai-0.1.0-stm32mp25 && ./install.sh --board <보드 이름> --config /tmp/<설정 파일>`
+   - `--board`, `--config` 는 필요할 때만. 설정 없이 설치하면 카메라 없는 새 설정으로 시작한다
+   - 2단계에서 시스템 패키지가 없으면 apt 로 설치한다 (몇 분). 인터넷이 안 되면 멈추고 알린다
+   - 6단계에서 번들의 모델을 넣는다. 번들에 모델이 없으면 7단계가 경고한다
+   - 9단계에서 root 비밀번호를 정할지 묻는다. 새 보드는 y 로 정하고 새 창에서 `ssh root@<보드 IP>` 접속을 확인한다
+   - 10단계 '동작 확인' 에 워커(모델·카메라 수)와 웹 상태가 나온다. 문제가 있으면 워커 로그를 보여 준다
+4. 비밀번호 없이 내보낸 설정을 넣었으면 7단계가 알려 준 프로필·카메라에 웹에서 비밀번호를 넣는다
+
+같은 스크립트로 업데이트도 한다 (위 '원격 업데이트'). 시스템 패키지가 이미 있으면 apt 를 건너뛴다.
+
 ## 보드 교체 (같은 설정으로 대체 보드 넣기)
 
 - 평소 백업: 웹 '설정 파일 내보내기' (비밀번호 빠짐). 비밀번호까지 그대로 두려면 현장 PC 명령 창에서
   `scp root@<보드 IP>:/var/lib/parkai/config.json parkai-config.json` (root 비밀번호 필요).
   이 파일에는 카메라 비밀번호가 평문으로 있으니 현장 PC 에 두지 말고 옮긴 뒤 지운다
-- 대체 보드: 번들 설치(위 '원격 업데이트' 4번) → 모델 폴더 복사(`/var/lib/parkai/models/yolov2t_hf`) → 설정 넣기
-  - 웹 내보내기 파일: 웹 '가져오기' 후 화면이 알려 주는 곳에 비밀번호 입력
-  - scp 로 받은 파일: `scp parkai-config.json root@<새 보드 IP>:/var/lib/parkai/config.json` 후 보드에서
-    `chown parkai:parkai /var/lib/parkai/config.json && chmod 600 /var/lib/parkai/config.json && systemctl restart parkai-worker parkai-web`
+- 대체 보드: 위 '새 보드 설치' 를 `--config <백업 파일>` 로 한다 (웹 내보내기 파일이면 알려 준 곳에 비밀번호 입력)
 - 새 보드 IP 가 예전 보드와 다르면 서버가 보드 IP 로 구분하는지 확인한다 (전송 값 `boardip`)
 
 ## 현장에서 모아 올 것
