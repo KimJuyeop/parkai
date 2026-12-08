@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import io
+import ipaddress
 import json
 import os
 import zipfile
@@ -56,10 +57,42 @@ def _camera(cfg: AppConfig, ip: str):
 
 
 def _write_config(cfg: AppConfig) -> None:
+    """임시 파일에 쓰고 디스크에 내린 뒤 바꿔 넣는다. 워커는 파일 변경을 감지해 다음 사이클에 반영.
+
+    - 권한 600: 카메라 비밀번호가 평문이라 설치 때 600 으로 두는데, 예전에는 저장할 때마다
+      새 파일이 기본 권한(644)으로 바뀌었다
+    - fsync: 바꿔 넣은 직후 전원이 끊겨도 빈 파일이 남지 않게 (SD카드, 설정 저장은 드물다)
+    """
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     tmp = CONFIG.with_suffix(".tmp")
-    tmp.write_text(json.dumps(cfg.model_dump(mode="json"), ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, CONFIG)  # 워커는 파일 변경을 감지해 다음 사이클에 반영
+    data = json.dumps(cfg.model_dump(mode="json"), ensure_ascii=False, indent=2).encode("utf-8")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, data)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.chmod(tmp, 0o600)  # 전에 남은 임시 파일이 있었으면 그 권한이 그대로라 다시 정한다
+    os.replace(tmp, CONFIG)
+    if hasattr(os, "O_DIRECTORY"):  # 바꿔 넣은 것(폴더 항목)도 디스크에 내린다. 윈도우 개발 PC 는 없음
+        dfd = os.open(CONFIG.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+
+
+def _bad_camera_ips(data: dict) -> list[str]:
+    """IPv4 가 아닌 카메라 IP. IP 는 최신·기록 이미지 경로에도 쓰이므로 '../' 같은 값을 막는다.
+    (화면도 형식을 검사하지만 API 로 바로 저장하거나 설정 파일을 가져올 때를 위해 서버에서도 본다)"""
+    bad = []
+    for cam in data.get("cameras") or []:
+        ip = cam.get("ip") if isinstance(cam, dict) else None
+        try:
+            ipaddress.IPv4Address(ip)
+        except ValueError:
+            bad.append(f"카메라 IP 형식 오류: {ip!r}")
+    return bad
 
 
 def _errors(e: ValidationError) -> list[str]:
@@ -136,13 +169,21 @@ def get_config():
 
 @app.put("/api/v1/config")
 def put_config(data: dict = Body(...)):
-    """설정 전체 저장. 비밀번호가 '****'이면 기존 값을 유지한다."""
+    """설정 전체 저장. 비밀번호가 '****'이면 기존 값을 유지한다.
+
+    카메라 IP 를 바꾼 경우 화면이 바꾸기 전 IP 를 prev_ip 로 함께 보낸다 (저장하지 않는 값).
+    비밀번호는 IP 로 찾으므로, 없으면 IP 를 바꾼 개별 계정 카메라의 비밀번호가 빈 값이 됐다."""
+    bad = _bad_camera_ips(data)
+    if bad:
+        raise HTTPException(422, bad)
     cur = _cfg()
     old_cam = {c.ip: c.password for c in cur.cameras}
     old_prof = {k: p.password for k, p in cur.camera_profiles.items()}
     for cam in data.get("cameras", []):
+        prev = cam.pop("prev_ip", None)
         if cam.get("password") == MASK:
-            cam["password"] = old_cam.get(cam.get("ip"), "")
+            key = prev if prev in old_cam else cam.get("ip")
+            cam["password"] = old_cam.get(key, "")
     for name, prof in (data.get("camera_profiles") or {}).items():
         if prof.get("password") == MASK:
             prof["password"] = old_prof.get(name, "")

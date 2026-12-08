@@ -125,7 +125,7 @@ export function CameraPage({ selectedIp, setSelectedIp }: { selectedIp: string |
                   const nv = v.trim();
                   if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(nv)) return toast("IP 형식을 확인하세요");
                   if (cfg.cameras.some((c) => c.ip === nv)) return toast("이미 있는 IP입니다");
-                  setCam((c) => { c.ip = nv; }, `IP 변경 → ${nv}`);
+                  setCam((c) => { if (!c.prev_ip) c.prev_ip = c.ip; c.ip = nv; }, `IP 변경 → ${nv}`);
                   setSelectedIp(nv);
                 }} />
               </Field>

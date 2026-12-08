@@ -29,6 +29,8 @@ export interface Camera {
   board: string | null;
   enabled: boolean;
   slots: Slot[];
+  /** IP 를 바꾼 카메라의 바꾸기 전 IP. 저장할 때만 보내고 서버는 저장하지 않는다 (비밀번호를 옛 IP 로 찾음) */
+  prev_ip?: string;
 }
 
 export interface CameraProfile {

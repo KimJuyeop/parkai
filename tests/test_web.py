@@ -194,3 +194,50 @@ def test_images_zip_has_latest_originals_and_status(tmp_path, monkeypatch):
     assert sorted(z.namelist()) == ["images/192.168.14.10_0.jpg", "images/192.168.14.10_1.jpg", "status.json"]
     assert all(i.compress_type == zipfile.ZIP_STORED for i in z.infolist())
     assert z.read("images/192.168.14.10_1.jpg") == b"\xff\xd8b"
+
+
+def test_saved_config_is_private(tmp_path, monkeypatch):
+    """카메라 비밀번호가 평문이라 저장해도 600 을 유지한다 (예전엔 저장할 때마다 644 로 바뀜)."""
+    import os
+
+    import pytest
+
+    if os.name != "posix":
+        pytest.skip("파일 권한은 리눅스(보드)에서만 본다")
+    client, cfg = make_client(tmp_path, monkeypatch)
+    cfg.chmod(0o600)
+    old = os.umask(0o022)
+    try:
+        assert client.put("/api/v1/config", json=client.get("/api/v1/config").json()).status_code == 200
+    finally:
+        os.umask(old)
+    assert cfg.stat().st_mode & 0o777 == 0o600
+    assert not cfg.with_suffix(".tmp").exists()
+
+
+def test_ip_change_keeps_own_password(tmp_path, monkeypatch):
+    """IP 를 바꾼 개별 계정 카메라: 화면이 보낸 prev_ip 로 옛 비밀번호를 찾는다.
+    prev_ip 는 저장하지 않는다."""
+    client, cfg = make_client(tmp_path, monkeypatch)
+    got = client.get("/api/v1/config").json()
+    cam = got["cameras"][0]
+    assert cam["own_account"] and cam["password"] == "****"
+    cam["prev_ip"], cam["ip"] = cam["ip"], "192.168.13.99"
+    assert client.put("/api/v1/config", json=got).status_code == 200
+
+    saved = json.loads(cfg.read_text(encoding="utf-8"))["cameras"][0]
+    assert (saved["ip"], saved["password"]) == ("192.168.13.99", "secret")
+    assert "prev_ip" not in saved
+
+
+def test_camera_ip_must_be_ipv4(tmp_path, monkeypatch):
+    """IP 는 최신·기록 이미지 경로에도 쓰이므로 '../' 같은 값은 저장하지 않는다."""
+    client, cfg = make_client(tmp_path, monkeypatch)
+    before = cfg.read_text(encoding="utf-8")
+    for bad in ["../../tmp/x", "192.168.13.300", "cam1", ""]:
+        got = client.get("/api/v1/config").json()
+        got["cameras"][0]["ip"] = bad
+        r = client.put("/api/v1/config", json=got)
+        assert r.status_code == 422, bad
+        assert "카메라 IP 형식 오류" in " ".join(r.json()["detail"])
+    assert cfg.read_text(encoding="utf-8") == before

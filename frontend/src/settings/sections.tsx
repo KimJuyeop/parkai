@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { api } from "../api/client";
 import type { AppConfig, CameraProfile, ModelInfo, ServerTestResult } from "../api/types";
-import { FULL_LAMP, INDICATOR_COLORS, JUDGE_RULE, MASK } from "../lib/domain";
+import { FULL_LAMP, INDICATOR_COLORS, JUDGE_RULE, keepSavedPasswords, MASK } from "../lib/domain";
 import { useCfg } from "../state/AppState";
 import { Check, Field, PasswordInput, TextInput } from "../components/ui";
 import { Icon } from "../components/Icon";
@@ -384,7 +384,9 @@ export function FileFields() {
     if (!f) return;
     try {
       const data = JSON.parse(await f.text());
-      if (!window.confirm("가져온 설정으로 지금 설정을 모두 덮어쓰고 바로 저장합니다. 계속할까요?")) return;
+      const kept = keepSavedPasswords(data, await api.config());
+      const note = kept ? `\n비밀번호가 없는 카메라·프로필 ${kept}개는 지금 비밀번호를 그대로 씁니다.` : "";
+      if (!window.confirm(`가져온 설정으로 지금 설정을 모두 덮어쓰고 바로 저장합니다. 계속할까요?${note}`)) return;
       await api.saveConfig(data);
       await reload();
       toast("가져왔습니다");

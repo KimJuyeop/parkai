@@ -118,6 +118,12 @@ class IndicatorController:
             self._stop = True
             self._cv.notify()
 
+    def _take(self) -> tuple[str, tuple[Camera, CameraProfile, str]]:
+        """가장 오래 기다린 카메라부터 꺼낸다 (잠금 안에서 부른다). 서버 전송과 같은 이유:
+        응답 없는 카메라가 섞여 느려져도 앞쪽 카메라가 계속 밀리지 않게."""
+        ip = next(iter(self._pending))
+        return ip, self._pending.pop(ip)
+
     def _loop(self) -> None:
         session = requests.Session()
         while True:
@@ -126,7 +132,7 @@ class IndicatorController:
                     self._cv.wait()
                 if self._stop:
                     return
-                ip, (cam, prof, color) = self._pending.popitem()
+                ip, (cam, prof, color) = self._take()
             auth = None
             if prof.auth == "basic":
                 auth = HTTPBasicAuth(prof.user, prof.password)

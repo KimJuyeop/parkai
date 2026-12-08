@@ -69,6 +69,15 @@ class ServerSender:
             self._stop = True
             self._cv.notify()
 
+    def _take(self) -> tuple[str, dict]:
+        """가장 오래 기다린 카메라부터 꺼낸다 (잠금 안에서 부른다).
+
+        submit 은 같은 카메라를 덮어써도 줄 순서를 바꾸지 않으므로 앞쪽이 오래 기다린 카메라다.
+        예전처럼 뒤에서(popitem) 꺼내면 서버가 느릴 때 앞쪽 카메라는 계속 밀려 한 번도 가지 않았다
+        (18대 중 주기마다 10건만 보낼 수 있으면 앞 8대는 0건)."""
+        cam_ip = next(iter(self._pending))
+        return cam_ip, self._pending.pop(cam_ip)
+
     def _loop(self) -> None:
         while True:
             with self._cv:
@@ -76,7 +85,7 @@ class ServerSender:
                     self._cv.wait()
                 if self._stop:
                     return
-                cam_ip, payload = self._pending.popitem()
+                cam_ip, payload = self._take()
             try:
                 r = self._session.post(self.cfg.url, json=payload, timeout=self.cfg.timeout_sec)
                 r.raise_for_status()

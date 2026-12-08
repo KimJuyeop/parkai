@@ -179,6 +179,40 @@ def test_payload_values():
     assert len([k for k in p if k.startswith("ps")]) == 12
 
 
+def _drain_like_cycles(sender, cams, per_cycle, cycles):
+    """매 주기 모든 카메라를 넣고(덮어씀), 보내는 쪽은 주기마다 per_cycle 건만 꺼낸다.
+    (서버·카메라가 느려 다 못 보낼 때)"""
+    served = dict.fromkeys(cams, 0)
+    for _ in range(cycles):
+        for ip in cams:
+            sender._pending[ip] = ip
+        for _ in range(min(per_cycle, len(sender._pending))):
+            ip, _ = sender._take()
+            served[ip] += 1
+    return served
+
+
+def test_slow_server_still_serves_every_camera():
+    """밀린 전송은 오래 기다린 카메라부터. 예전(popitem)엔 18대 중 앞 8대가 한 번도 가지 않았다."""
+    from parkai.core.config import ServerCfg
+    from parkai.outputs.server import ServerSender
+
+    s = ServerSender(ServerCfg())
+    s.stop()
+    served = _drain_like_cycles(s, [f"10.0.0.{i}" for i in range(18)], per_cycle=10, cycles=20)
+    assert min(served.values()) >= 10  # 주기마다 10건 × 20주기 = 200건을 18대가 고르게 (11~12건)
+
+
+def test_slow_lamps_still_serve_every_camera():
+    from parkai.core.config import IndicatorCfg
+    from parkai.outputs.indicator import IndicatorController
+
+    c = IndicatorController(IndicatorCfg())
+    c.stop()
+    served = _drain_like_cycles(c, [f"10.0.0.{i}" for i in range(18)], per_cycle=10, cycles=20)
+    assert min(served.values()) >= 10
+
+
 def test_indicator_full_and_available():
     cfg = AppConfig()
     s = [slot(1, (0, 0), (1, 1)), slot(2, (0, 0), (1, 1))]

@@ -54,6 +54,29 @@ export function nextSlotNo(cam: Camera): number | null {
 /** 저장된 비밀번호 자리 표시. 서버는 비밀번호를 화면에 보내지 않고 이 값을 준다 (그대로 저장하면 기존 값 유지) */
 export const MASK = "****";
 
+/**
+ * 가져올 설정에서 비밀번호가 빈 카메라·프로필은 지금 저장된 비밀번호를 그대로 쓰게 한다 (MASK 로 바꿈).
+ * '비밀번호 제외'로 내보낸 파일을 가져오면 빈 값이 그대로 저장돼 모든 카메라가 인증 실패했다.
+ * 카메라는 IP, 프로필은 이름이 같을 때만. 바꾼 수를 돌려준다.
+ */
+export function keepSavedPasswords(imported: Partial<AppConfig>, current: AppConfig): number {
+  let n = 0;
+  const camPw = new Map(current.cameras.map((c) => [c.ip, c.password]));
+  for (const c of imported.cameras ?? []) {
+    if (!c.password && camPw.get(c.ip) === MASK) {
+      c.password = MASK;
+      n++;
+    }
+  }
+  for (const [name, p] of Object.entries(imported.camera_profiles ?? {})) {
+    if (!p.password && current.camera_profiles[name]?.password === MASK) {
+      p.password = MASK;
+      n++;
+    }
+  }
+  return n;
+}
+
 /** 이 주기 수만큼 연달아 실패해야 화면에 '응답 없음'·실패 원인을 보인다 (한 번씩 튀는 실패는 로그에만) */
 export const DOWN_AFTER_CYCLES = 3;
 
