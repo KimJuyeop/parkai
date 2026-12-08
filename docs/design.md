@@ -335,6 +335,14 @@ OpenSTLinux 6.6 (scarthgap, `mpu-v26.06.10`), 저장소 `packages.openstlinux.st
   - FastAPI·uvicorn은 저장소에 없어 pip로 설치 (`--break-system-packages` 필요할 수 있음).
 - NPU 드라이버(`galcore`, `/dev/galcore`)는 기본으로 올라와 있다. OpenVX·`stai_mpu`는 X-LINUX-AI 설치가 필요.
 - X-LINUX-AI 저장소 설정이 이미지에 없다. `extra.packages.openstlinux.st.com/AI/6.0`은 있으나
-  6.0.0 데모 패키지뿐이고 `stai-mpu-ovx`·`python3-stai-mpu`가 없어 설치되지 않는다. 6.2용 주소는 ST 위키에서 확인 필요.
+  6.0.0 데모 패키지뿐이고 `stai-mpu-ovx`·`python3-stai-mpu`가 없어 설치되지 않는다.
+- 첫 현장 보드 구성 (2026-12-08 확인, `install.sh` 가 새 보드에 같게 설치한다):
+  - OS `5.0.17-openstlinux-6.6-yocto-scarthgap-mpu-v26.06.10`, 커널 6.6.129
+  - 저장소 `packages.openstlinux.st.com/6.2.1` + `extra.packages.openstlinux.st.com/AINPU/6.2` (서명 키는 기본 저장소 것)
+  - X-LINUX-AI 6.2.0: `python3-libstai-mpu`, `libstai-mpu6`, `libstai-mpu-ovx6`(.nb 를 NPU 로 실행),
+    `libovxkernels-gcnano`, `libstai-mpu-tools`, `x-linux-ai-benchmark`. `x-linux-ai-tool` 은 쓰지 않았다
+  - 같은 EV1 이라도 ST 기본 이미지가 옛 판(`openstlinux-24-10-18`, 저장소 6.0, 커널 6.6.48)인 보드가 있다.
+    이 판은 위 패키지가 없고 model.nb 도 맞지 않으므로 mpu-v26.06.10 Starter Package 로 다시 굽는다
+  - 새 보드는 시계가 틀려(2024-02-27) apt 가 저장소를 '아직 유효하지 않음' 으로 거부한다. `install.sh` 가 맞춘다
 - 보드 시계는 UTC. 화면과 주고받는 시각은 항상 시간대를 붙인다.
 - 카메라 1대 기준 사이클(수신·판정·기록, 검출 제외) 약 0.1초, CPU 3%.

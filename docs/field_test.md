@@ -80,11 +80,13 @@
 
 `install.sh` 하나로 시스템 패키지(OpenCV 등)·X-LINUX-AI(NPU)·프로그램·모델·설정·서비스를 모두 설치한다.
 
-1. 보드에 ST Starter Package 를 굽는다 (첫 보드와 같은 OpenSTLinux 6.6. 다르면 NPU 모델이 안 올라갈 수 있음)
+1. 보드에 ST STM32MP2 Starter Package **mpu-v26.06.10** 을 굽는다 (첫 현장 보드와 같은 판). 받은 그대로의 보드가
+   옛 판(`openstlinux-24-10-18`, 저장소 6.0)일 수 있다: `cat /etc/os-release` 로 확인. 다른 판이면 install.sh 가 멈춘다
 2. PC 명령 창: `scp parkai-<빌드>-stm32mp25.tar.gz root@<보드 IP>:/tmp/` (설정 파일도 넣을 거면 같이 복사)
 3. 보드: `cd /tmp && tar xzf parkai-<빌드>-stm32mp25.tar.gz && cd parkai-0.1.0-stm32mp25 && ./install.sh --board <보드 이름> --config /tmp/<설정 파일>`
    - `--board`, `--config` 는 필요할 때만. 설정 없이 설치하면 카메라 없는 새 설정으로 시작한다
-   - 2단계에서 시스템 패키지가 없으면 apt 로 설치한다 (몇 분). 인터넷이 안 되면 멈추고 알린다
+   - 2단계: OS 판을 확인하고, 시스템 패키지가 없으면 보드 시계를 맞춘 뒤 AI 저장소(AINPU/6.2)를 추가하고
+     apt 로 설치한다 (몇 분). 인터넷이 안 되면 apt 오류를 보여 주고 멈춘다
    - 6단계에서 번들의 모델을 넣는다. 번들에 모델이 없으면 7단계가 경고한다
    - 9단계에서 root 비밀번호를 정할지 묻는다. 새 보드는 y 로 정하고 새 창에서 `ssh root@<보드 IP>` 접속을 확인한다
    - 10단계 '동작 확인' 에 워커(모델·카메라 수)와 웹 상태가 나온다. 문제가 있으면 워커 로그를 보여 준다

@@ -2,10 +2,10 @@
 # parkai 설치: 새 보드 준비부터 업데이트까지 이 스크립트 하나로 한다.
 #
 # 번들 안에서 root 로:
-#   ./install.sh [--board 보드명] [--config 설정.json] [--no-apt]
+#   ./install.sh [--board 보드명] [--config 설정.json] [--no-apt] [--any-os]
 #
-# - 새 보드 (STM32MP257F-EV1, ST 기본 이미지, 인터넷 됨): 시스템 패키지(OpenCV 등)와 X-LINUX-AI(NPU)를
-#   apt 로 깔고, 프로그램·모델·설정·서비스까지 한 번에 설치한다
+# - 새 보드 (STM32MP257F-EV1, ST Starter Package mpu-v26.06.10 을 구운 것, 인터넷 됨): 시계를 맞추고
+#   시스템 패키지(OpenCV 등)와 X-LINUX-AI(NPU)를 apt 로 깔고, 프로그램·모델·설정·서비스까지 한 번에 설치한다
 # - 업데이트 (현장, 인터넷 없음): 시스템 패키지가 이미 있으면 apt 는 건너뛰고 번들 파일만으로 설치한다
 # - 다시 실행해도 된다 (이미 된 것은 건너뜀). 설정·기록 이미지(/var/lib/parkai)는 유지한다
 #
@@ -13,6 +13,7 @@
 #   --config 파일    이 설정 파일을 넣는다 (웹 '설정 파일 내보내기' 파일이나 다른 보드의 config.json).
 #                    지금 설정은 config.json.before-<시각> 으로 남긴다
 #   --no-apt         시스템 패키지를 설치하지 않는다 (없으면 멈춤)
+#   --any-os         OS 판(첫 현장 보드와 같은 mpu-v26.06.10, 저장소 6.2.x)을 확인하지 않는다
 #
 # 시험용으로 설치 위치를 바꿀 수 있다: PARKAI_PREFIX, PARKAI_DATA, PARKAI_RUN, PARKAI_ETC
 #
@@ -29,12 +30,14 @@ VERSION=$(cat "$HERE/VERSION")
 BOARD=""
 CONFIG_IN=""
 NO_APT=0
+ANY_OS=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --board) BOARD="$2"; shift 2 ;;
     --config) CONFIG_IN=$(cd "$(dirname "$2")" && pwd)/$(basename "$2"); shift 2 ;;
     --no-apt) NO_APT=1; shift ;;
+    --any-os) ANY_OS=1; shift ;;
     *) echo "알 수 없는 옵션: $1"; exit 1 ;;
   esac
 done
@@ -55,42 +58,91 @@ grep -q "st,stm32mp25" /proc/device-tree/compatible 2>/dev/null \
   || echo "경고: STM32MP25 보드가 아닙니다. 설치는 하지만 NPU 모델이 돌지 않을 수 있습니다"
 [ -e /dev/galcore ] || echo "경고: NPU 장치(/dev/galcore)가 없습니다"
 
-step "시스템 패키지 (OpenCV, numpy, X-LINUX-AI)"
+step "OS·시스템 패키지 (OpenCV, numpy, X-LINUX-AI)"
+# OS 는 첫 현장 보드와 같은 판이어야 한다: NPU 모델(model.nb)·NPU 드라이버·X-LINUX-AI 가 이 판에 맞춰져 있다.
+# 2026-12-08 새 보드(ST 기본 이미지 openstlinux-24-10-18, 저장소 6.0)는 apt 가 실패했고, 6.0 AI 저장소에는
+# python3-stai-mpu 가 없다 (docs/design.md '보드 준비'). 다른 판이면 다시 굽도록 멈춘다 (--any-os 로 무시)
+OS_WANT="openstlinux-6.6-yocto-scarthgap-mpu-v26.06.10 (저장소 packages.openstlinux.st.com/6.2.1)"
+APT_LISTS="$ETC/apt/sources.list $ETC/apt/sources.list.d/*.list"
+# shellcheck disable=SC2086
+if grep -qs "packages.openstlinux.st.com/6\.2" $APT_LISTS; then
+  echo "OS 저장소: 6.2 (맞음)"
+elif [ "$ANY_OS" -eq 1 ]; then
+  echo "경고: OS 저장소가 6.2 가 아닙니다 (--any-os 라 계속)"
+else
+  echo "OS 가 첫 현장 보드와 다릅니다. 이 판에서는 NPU 패키지·모델이 맞지 않습니다"
+  echo "  지금: $(grep -s '^VERSION_ID=' /etc/os-release | cut -d= -f2)"
+  # shellcheck disable=SC2086
+  echo "  저장소: $(grep -hs '^deb ' $APT_LISTS | head -2 | tr '\n' ' ')"
+  echo "  필요: $OS_WANT"
+  echo "ST STM32MP2 Starter Package (mpu-v26.06.10) 로 SD카드를 다시 구운 뒤 설치하세요"
+  exit 1
+fi
 # 보드 Python 에 있어야 하는 것: OpenCV·numpy (시스템 패키지를 venv 에서 그대로 씀), venv·ensurepip (venv 만들기),
-# zoneinfo (pydantic. Yocto 는 표준 모듈을 패키지별로 쪼개 python3-modules 가 없으면 빠짐), stai_mpu (NPU)
+# zoneinfo (pydantic. Yocto 는 표준 모듈을 패키지별로 쪼개 python3-modules 가 없으면 빠짐),
+# stai_mpu 와 OpenVX 실행부(libstai-mpu-ovx6: model.nb 를 NPU 로 돌림)
 have_base() { python3 -c "import cv2, numpy, venv, ensurepip, zoneinfo" >/dev/null 2>&1; }
-have_npu() { python3 -c "import stai_mpu" >/dev/null 2>&1; }
+have_npu() { python3 -c "import stai_mpu" >/dev/null 2>&1 && dpkg -s libstai-mpu-ovx6 >/dev/null 2>&1; }
+# 보드 시계: 새 보드는 시계가 틀려(2024-02-27) apt 가 저장소를 '아직 유효하지 않음' 으로 거부했다.
+# 번들 만든 날보다 이르면 NTP 로, 안 되면 ST 저장소 응답의 시각(Date)으로 맞춘다
+BUILD_DAY=$(echo "$VERSION" | sed -n 's/^[^-]*-\([0-9]\{8\}\)-.*/\1/p')
+clock_ok() { [ -z "$BUILD_DAY" ] || [ "$(date -u +%Y%m%d)" -ge "$BUILD_DAY" ]; }
+fix_clock() {
+  clock_ok && return 0
+  echo "보드 시계가 $(date -u '+%Y-%m-%d') 라 맞춥니다 (번들 만든 날 $BUILD_DAY 보다 이름)"
+  timedatectl set-ntp true >/dev/null 2>&1 || true
+  i=0
+  while [ $i -lt 20 ] && ! clock_ok; do sleep 2; i=$((i + 2)); done
+  if ! clock_ok; then
+    t=$(python3 - <<'EOF' 2>/dev/null || true
+import email.utils, urllib.error, urllib.request
+req = urllib.request.Request("http://packages.openstlinux.st.com/6.2.1/", method="HEAD")
+try:
+    h = urllib.request.urlopen(req, timeout=10).headers
+except urllib.error.HTTPError as e:  # 폴더라 403 이어도 Date 는 온다
+    h = e.headers
+print(email.utils.parsedate_to_datetime(h["Date"]).strftime("%Y-%m-%d %H:%M:%S"))
+EOF
+)
+    [ -n "$t" ] && date -u -s "$t" >/dev/null 2>&1 || true
+  fi
+  if clock_ok; then echo "시계 맞춤: $(date -u '+%Y-%m-%d %H:%M') UTC"; else echo "경고: 시계를 맞추지 못했습니다"; fi
+}
 if have_base && have_npu; then
   echo "이미 있음"
 elif [ "$NO_APT" -eq 1 ]; then
-  echo "없음: OpenCV·numpy·Python 표준 모듈 또는 stai_mpu (--no-apt 라 설치하지 않음)"
+  echo "없음: OpenCV·numpy·Python 표준 모듈 또는 stai_mpu·OpenVX (--no-apt 라 설치하지 않음)"
   exit 1
 else
   echo "없는 것을 apt 로 설치합니다 (인터넷 필요, 몇 분 걸림)"
   export DEBIAN_FRONTEND=noninteractive
-  apt-get update || { echo "apt-get update 실패: 보드의 인터넷 연결을 확인하세요"; exit 1; }
+  fix_clock
+  # AI(NPU) 저장소: 첫 현장 보드와 같은 줄 (ST 기본 이미지에는 없음. 서명은 기본 저장소 키와 같음)
+  AINPU_LIST="$ETC/apt/sources.list.d/extra.ainpu.packages.openstlinux.st.com.list"
+  # shellcheck disable=SC2086
+  if ! grep -qs "extra.packages.openstlinux.st.com/AINPU/6.2" $APT_LISTS; then
+    mkdir -p "$ETC/apt/sources.list.d"
+    echo "deb http://extra.packages.openstlinux.st.com/AINPU/6.2 scarthgap main" > "$AINPU_LIST"
+    echo "AI 저장소 추가: $AINPU_LIST"
+  fi
+  if ! apt-get update > /tmp/parkai-apt-update.log 2>&1; then
+    tail -5 /tmp/parkai-apt-update.log
+    echo "apt-get update 실패 (위 오류). 인터넷 연결·보드 시계를 확인하세요"
+    exit 1
+  fi
   if ! have_base; then
     # 첫 평가보드에서 확인한 목록 (docs/design.md '보드 준비')
     apt-get install -y python3-opencv python3-pip python3-requests python3-pydantic python3-modules
   fi
   if ! have_npu; then
-    # ST 위키 X-LINUX-AI Starter package: x-linux-ai-tool 을 깔면 AI 저장소가 생기고, 다시 update 한 뒤 설치.
-    # packagegroup-x-linux-ai-npu 는 NPU 실행에 필요한 최소 묶음 (demo 묶음은 화면 예제까지 깔아서 쓰지 않음)
-    if ! command -v x-linux-ai >/dev/null 2>&1; then
-      apt-get install -y x-linux-ai-tool || {
-        echo "x-linux-ai-tool 을 찾지 못했습니다. 이 OS 버전의 저장소에 X-LINUX-AI 가 없을 수 있습니다"
-        echo "기존 보드의 /etc/apt/sources.list.d/ 에서 AI 저장소 줄을 확인하세요"
-        exit 1
-      }
-      apt-get update
-    fi
-    apt-get install -y packagegroup-x-linux-ai-npu
-    have_npu || apt-get install -y python3-libstai-mpu || true
+    # 첫 현장 보드에 깔린 X-LINUX-AI 6.2 패키지 (2026-12-08 dpkg -l 로 확인)
+    apt-get install -y python3-libstai-mpu libstai-mpu6 libstai-mpu-ovx6 libovxkernels-gcnano \
+      libstai-mpu-tools x-linux-ai-benchmark
   fi
   have_base || { echo "설치 실패: OpenCV·numpy·Python 표준 모듈"; exit 1; }
-  have_npu || { echo "설치 실패: stai_mpu. 'x-linux-ai -l' 로 패키지 목록을 확인하세요"; exit 1; }
+  have_npu || { echo "설치 실패: stai_mpu·OpenVX (libstai-mpu-ovx6)"; exit 1; }
 fi
-command -v x-linux-ai >/dev/null 2>&1 && x-linux-ai -v 2>/dev/null || true
+dpkg -s python3-libstai-mpu 2>/dev/null | grep -E '^Version' | sed 's/^/stai_mpu /' || true
 
 step "계정과 폴더"
 id $APP >/dev/null 2>&1 || useradd --system --no-create-home --shell /sbin/nologin $APP
