@@ -3,6 +3,7 @@
 #
 # 번들 안에서 root 로:
 #   ./install.sh [--board 보드명] [--config 설정.json] [--tz 시간대] [--no-apt] [--any-os]
+#                [--ip 주소[/길이] [--netmask 마스크] --gateway 게이트웨이 [--dns DNS]] [--dhcp]
 #
 # - 새 보드 (STM32MP257F-DK 등 STM32MP25, ST Starter Package mpu-v26.06.10 을 구운 것, 인터넷 됨): 시계를 맞추고
 #   시스템 패키지(OpenCV 등)와 X-LINUX-AI(NPU)를 apt 로 깔고, 프로그램·모델·설정·서비스까지 한 번에 설치한다
@@ -15,10 +16,14 @@
 #   --tz 시간대      보드 시간대 (기본 Asia/Seoul). 기록 이미지 이름·로그 시각이 이 시간대로 찍힌다
 #   --no-apt         시스템 패키지를 설치하지 않는다 (없으면 멈춤)
 #   --any-os         OS 판(첫 현장 보드와 같은 mpu-v26.06.10, 저장소 6.2.x)을 확인하지 않는다
+#   --ip 주소        유선 랜을 고정 IP 로 (예: --ip 192.168.0.50/16 --gateway 192.168.0.1). 길이 대신
+#                    --netmask 255.255.0.0 도 된다 (둘 다 없으면 /24). --dns 를 안 주면 게이트웨이
+#   --dhcp           고정 IP 를 지우고 DHCP 로 되돌린다
+#   (고정 IP·DHCP 는 설치가 다 끝난 맨 마지막에, 확인을 받고 적용한다. SSH 로 접속 중이면 그 자리에서 끊긴다)
 #
 # 시험용으로 설치 위치를 바꿀 수 있다: PARKAI_PREFIX, PARKAI_DATA, PARKAI_RUN, PARKAI_ETC
 #
-# TODO: 고정 IP, SSH 정책, 번들 sha256 확인
+# TODO: SSH 정책, 번들 sha256 확인
 set -eu
 
 APP=parkai
@@ -33,6 +38,11 @@ CONFIG_IN=""
 NO_APT=0
 ANY_OS=0
 TZ_WANT=Asia/Seoul
+NET_IP=""
+NET_MASK=""
+NET_GW=""
+NET_DNS=""
+NET_DHCP=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -41,6 +51,11 @@ while [ $# -gt 0 ]; do
     --no-apt) NO_APT=1; shift ;;
     --any-os) ANY_OS=1; shift ;;
     --tz) TZ_WANT="$2"; shift 2 ;;
+    --ip) NET_IP="$2"; shift 2 ;;
+    --netmask) NET_MASK="$2"; shift 2 ;;
+    --gateway) NET_GW="$2"; shift 2 ;;
+    --dns) NET_DNS="$2"; shift 2 ;;
+    --dhcp) NET_DHCP=1; shift ;;
     *) echo "알 수 없는 옵션: $1"; exit 1 ;;
   esac
 done
@@ -49,6 +64,34 @@ done
 if [ -n "$CONFIG_IN" ] && [ ! -f "$CONFIG_IN" ]; then echo "설정 파일이 없습니다: $CONFIG_IN"; exit 1; fi
 
 N=0
+# 고정 IP 값은 설치를 시작하기 전에 검사한다 (틀린 값이면 아무것도 하지 않고 멈춤)
+NET_ADDR=""
+if [ -n "$NET_IP" ]; then
+  [ "$NET_DHCP" -eq 0 ] || { echo "--ip 와 --dhcp 는 같이 쓸 수 없습니다"; exit 1; }
+  NET_ADDR=$(python3 - "$NET_IP" "$NET_MASK" "$NET_GW" "$NET_DNS" <<'EOF'
+import ipaddress, sys
+ip, mask, gw, dns = sys.argv[1:5]
+try:
+    if "/" not in ip:
+        ip = f"{ip}/{mask or 24}"
+    elif mask:
+        sys.exit("--ip 에 /길이 를 줬으면 --netmask 는 빼세요")
+    iface = ipaddress.IPv4Interface(ip)
+    if not gw:
+        sys.exit("--gateway 가 필요합니다")
+    g = ipaddress.IPv4Address(gw)
+    d = ipaddress.IPv4Address(dns or gw)
+except ValueError as e:
+    sys.exit(f"고정 IP 값이 틀렸습니다: {e}")
+if g not in iface.network:
+    sys.exit(f"게이트웨이 {g} 가 {iface.network} 대역 밖입니다")
+if iface.ip in (iface.network.network_address, iface.network.broadcast_address):
+    sys.exit(f"{iface.ip} 는 대역의 첫 주소나 끝 주소라 쓸 수 없습니다")
+print(iface.with_prefixlen, g, d)
+EOF
+) || exit 1
+fi
+
 TOTAL=10
 step() { N=$((N + 1)); echo; echo "[$N/$TOTAL] $*"; }
 
@@ -386,4 +429,53 @@ echo "설치 완료: $VERSION  (웹: http://<보드 IP>/)"
 if [ -n "$PREV" ] && [ "$PREV" != "$DEST" ]; then
   echo "이전 빌드: $(basename "$PREV")"
   echo "되돌리기: ln -sfn \$(readlink $PREFIX/previous) $PREFIX/current && systemctl restart parkai-worker parkai-web"
+fi
+
+# 고정 IP / DHCP (맨 마지막: 주소가 바뀌면 SSH 가 끊기므로). systemd-networkd 설정 파일 하나로 한다.
+# 기본 설정(DHCP)보다 먼저 읽히도록 이름을 05- 로. 업데이트할 때 --ip 를 안 주면 그대로 둔다
+NET_FILE="$ETC/systemd/network/05-parkai-wired.network"
+if [ -n "$NET_ADDR" ] || [ "$NET_DHCP" -eq 1 ]; then
+  IFACE=$(ip route show default 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i + 1); exit}}')
+  [ -n "$IFACE" ] || IFACE=end0
+  echo
+  echo "[네트워크] 유선 랜($IFACE)"
+  echo "지금: $(ip -4 -br addr show "$IFACE" 2>/dev/null | awk '{print $3}') (게이트웨이 $(ip route show default 2>/dev/null | awk '{print $3; exit}'))"
+  if [ -n "$NET_ADDR" ]; then
+    set -- $NET_ADDR
+    echo "바꿀 값: $1, 게이트웨이 $2, DNS $3"
+    echo "다시 접속: ssh root@${1%/*}"
+  else
+    echo "바꿀 값: DHCP (공유기가 주는 주소)"
+  fi
+  echo "주소를 잘못 넣어 접속이 안 되면 보드 화면(HDMI) 터미널에서:"
+  echo "  rm $NET_FILE && networkctl reload && networkctl reconfigure $IFACE"
+  ans=y
+  if [ -t 0 ]; then
+    printf "지금 적용할까요? SSH 로 접속 중이면 바로 끊깁니다 [y/N] "
+    read -r ans || ans=""
+  fi
+  case "$ans" in
+    y|Y)
+      mkdir -p "$ETC/systemd/network"
+      if [ -n "$NET_ADDR" ]; then
+        cat > "$NET_FILE" <<EOF
+# parkai install.sh --ip 로 만듦. 지우면 기본 설정(DHCP)으로 돌아간다
+[Match]
+Name=$IFACE
+
+[Network]
+Address=$1
+Gateway=$2
+DNS=$3
+EOF
+      else
+        rm -f "$NET_FILE"
+      fi
+      if [ "$ETC" = /etc ]; then
+        echo "적용합니다."
+        networkctl reload && networkctl reconfigure "$IFACE"
+      fi
+      ;;
+    *) echo "건너뜀 (네트워크는 그대로)" ;;
+  esac
 fi
