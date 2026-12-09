@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import time
 from pathlib import Path
 
 import cv2
@@ -96,10 +97,37 @@ def test_periodic_record_saves_are_spread_over_cameras(tmp_path: Path):
     w.run_cycle(1)
     w.stop()
     saved = [rt.last_saved for rt in w.cams.values()]
-    assert all(s > 0 for s in saved)  # 첫 사이클엔 모두 저장
+    assert all(s is not None for s in saved)  # 첫 사이클엔 모두 저장
+    interval = w.cfg.runtime.results.save_interval_sec
+    assert all(abs(s - time.monotonic()) < interval + 60 for s in saved)  # 부팅 후 시간 기준 (보드 시계 무관)
     assert len({round(s, 3) for s in saved}) == 3  # 다음 저장 시각은 서로 다르다
     interval = w.cfg.runtime.results.save_interval_sec
     assert max(saved) - min(saved) < interval
+
+
+def test_periodic_record_save_ignores_wall_clock(tmp_path: Path, monkeypatch):
+    """주기 저장 간격은 보드 시계와 무관하다: 정전으로 시계가 뒤로 가도(멈춘 시계) 저장이 멈추지 않는다."""
+    cfg_path = tmp_path / "config.json"
+    cfg = json.loads(Path("examples/config.example.json").read_text(encoding="utf-8"))
+    cfg["cameras"] = cfg["cameras"][:1]
+    cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+    ip = cfg["cameras"][0]["ip"]
+    d = tmp_path / "replay" / ip
+    d.mkdir(parents=True)
+    cv2.imwrite(str(d / "0001.jpg"), make_frame())
+    det = load_detector("fixture", None)
+    w = Worker(cfg_path, det, tmp_path / "run", tmp_path / "data", tmp_path / "replay")
+    w.run_cycle(1)
+    rt = w.cams[ip]
+    monkeypatch.setattr(time, "time", lambda: 0.0)  # 시계가 1970 년으로 돌아가도
+    rt.last_saved = time.monotonic() - w.cfg.runtime.results.save_interval_sec - 1  # 주기가 지났으면
+    before = rt.last_saved
+    w.run_cycle(2)
+    assert rt.last_saved > before  # 저장했다
+    rt.last_saved = before = time.monotonic()  # 주기가 안 지났으면
+    w.run_cycle(3)
+    w.stop()
+    assert rt.last_saved == before  # 저장하지 않는다
 
 
 def test_record_images_can_be_turned_off(tmp_path: Path):

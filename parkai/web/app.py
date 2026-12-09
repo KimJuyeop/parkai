@@ -30,6 +30,7 @@ from ..core.system import board_ip, board_model, device_id, resources
 from ..outputs.indicator import LedUrlError, led_ok, led_url
 from ..outputs.server import build_payload
 from ..worker.sources import IMAGE_EXT, HttpSnapshotSource, SourceError, image_media_type, replay_folder
+from . import diag
 
 CONFIG = Path(os.environ.get("PARKAI_CONFIG", "/var/lib/parkai/config.json"))
 RUN_DIR = Path(os.environ.get("PARKAI_RUN_DIR", "/run/parkai"))
@@ -256,13 +257,29 @@ def export_config():
     비밀번호까지 그대로 옮기려면 root 비밀번호가 있는 SSH 로 config.json 을 복사한다
     (docs/field_test.md '보드 교체'). 가져올 때 비밀번호가 빈 곳은 지금 보드의 비밀번호를 유지하고,
     그래도 빈 곳은 화면이 알린다."""
+    return Response(
+        _export_json(),
+        media_type="application/json",
+        headers={"Content-Disposition": 'attachment; filename="parkai-config.json"'},
+    )
+
+
+def _export_json() -> str:
     data = _cfg().model_dump(mode="json")
     for item in [*data["cameras"], *data["camera_profiles"].values()]:
         item["password"] = ""
+    return json.dumps(data, ensure_ascii=False, indent=2)
+
+
+@app.get("/api/v1/diagnostics.zip")
+def diagnostics_zip():
+    """진단 파일: 이번 부팅 이후 로그, 보드 정보, 판정 상태, 설정을 ZIP 하나로 (현장 문의용).
+    비밀번호는 모두 가린다 (parkai/web/diag.py)."""
+    name, data = diag.build_zip(system(), _export_json(), RUN_DIR / "status.json")
     return Response(
-        json.dumps(data, ensure_ascii=False, indent=2),
-        media_type="application/json",
-        headers={"Content-Disposition": 'attachment; filename="parkai-config.json"'},
+        data,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"},
     )
 
 

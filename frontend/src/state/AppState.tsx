@@ -3,7 +3,10 @@ import { api } from "../api/client";
 import type { AppConfig, SystemInfo, WorkerStatus } from "../api/types";
 import { workerAlive } from "../lib/domain";
 
-const STATUS_POLL_MS = 3000;
+// 화면이 판정 상태를 물어보는 간격. 판정 주기(3초)와 같으면 두 박자가 맞물려 매번 최대 3초 늦게 보였다.
+// 1초면 최대 1초. 한 번에 보드 CPU 9ms (상태 파일만 읽음, 2026-12-09 보드 측정) → 화면 하나당 한 코어의 약 0.9%.
+// 사진은 판정이 새로 나왔을 때(updated_at 이 바뀔 때)만 다시 받는다
+const STATUS_POLL_MS = 1000;
 const SYSTEM_POLL_MS = 5000;
 const CYCLE_HISTORY = 12;
 

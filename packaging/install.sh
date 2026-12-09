@@ -2,7 +2,7 @@
 # parkai 설치: 새 보드 준비부터 업데이트까지 이 스크립트 하나로 한다.
 #
 # 번들 안에서 root 로:
-#   ./install.sh [--board 보드명] [--config 설정.json] [--no-apt] [--any-os]
+#   ./install.sh [--board 보드명] [--config 설정.json] [--tz 시간대] [--no-apt] [--any-os]
 #
 # - 새 보드 (STM32MP257F-DK 등 STM32MP25, ST Starter Package mpu-v26.06.10 을 구운 것, 인터넷 됨): 시계를 맞추고
 #   시스템 패키지(OpenCV 등)와 X-LINUX-AI(NPU)를 apt 로 깔고, 프로그램·모델·설정·서비스까지 한 번에 설치한다
@@ -12,6 +12,7 @@
 #   --board 보드명   담당 보드 이름 (카메라의 담당 보드와 비교. 비우면 모든 카메라 처리)
 #   --config 파일    이 설정 파일을 넣는다 (웹 '설정 파일 내보내기' 파일이나 다른 보드의 config.json).
 #                    지금 설정은 config.json.before-<시각> 으로 남긴다
+#   --tz 시간대      보드 시간대 (기본 Asia/Seoul). 기록 이미지 이름·로그 시각이 이 시간대로 찍힌다
 #   --no-apt         시스템 패키지를 설치하지 않는다 (없으면 멈춤)
 #   --any-os         OS 판(첫 현장 보드와 같은 mpu-v26.06.10, 저장소 6.2.x)을 확인하지 않는다
 #
@@ -31,6 +32,7 @@ BOARD=""
 CONFIG_IN=""
 NO_APT=0
 ANY_OS=0
+TZ_WANT=Asia/Seoul
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -38,6 +40,7 @@ while [ $# -gt 0 ]; do
     --config) CONFIG_IN=$(cd "$(dirname "$2")" && pwd)/$(basename "$2"); shift 2 ;;
     --no-apt) NO_APT=1; shift ;;
     --any-os) ANY_OS=1; shift ;;
+    --tz) TZ_WANT="$2"; shift 2 ;;
     *) echo "알 수 없는 옵션: $1"; exit 1 ;;
   esac
 done
@@ -144,9 +147,23 @@ else
 fi
 dpkg -s python3-libstai-mpu 2>/dev/null | grep -E '^Version' | sed 's/^/stai_mpu /' || true
 
-step "계정과 폴더"
+step "계정·폴더·시간대"
 id $APP >/dev/null 2>&1 || useradd --system --no-create-home --shell /sbin/nologin $APP
 mkdir -p "$PREFIX" "$DATA/models" "$DATA/results"
+# 웹 화면 '진단 파일' 이 서비스 로그를 읽게 한다 (journald 는 systemd-journal 그룹만 읽기 허용)
+if getent group systemd-journal >/dev/null 2>&1 && ! id -nG $APP | grep -qw systemd-journal; then
+  usermod -a -G systemd-journal $APP 2>/dev/null || addgroup $APP systemd-journal 2>/dev/null \
+    || echo "경고: $APP 계정에 로그 읽기 권한을 주지 못했습니다 (진단 파일에 로그가 빠짐)"
+fi
+# 시간대: ST 이미지 기본은 UTC 라 한국에서는 기록 이미지 이름·로그 시각이 9시간 이르게 찍혔다 (2026-12-08).
+# 바꾸기 전에 저장된 파일 이름은 그대로 남는다
+if [ -e "/usr/share/zoneinfo/$TZ_WANT" ]; then
+  if [ "$ETC" = /etc ] && timedatectl set-timezone "$TZ_WANT" 2>/dev/null; then :
+  else ln -sf "/usr/share/zoneinfo/$TZ_WANT" "$ETC/localtime"; fi
+  echo "시간대: $TZ_WANT (지금 $(date '+%Y-%m-%d %H:%M %Z'))"
+else
+  echo "경고: 보드에 시간대 자료(/usr/share/zoneinfo/$TZ_WANT)가 없어 바꾸지 못했습니다. 지금 $(date +%Z) 그대로"
+fi
 
 step "프로그램 복사 ($VERSION)"
 DEST="$PREFIX/$VERSION"

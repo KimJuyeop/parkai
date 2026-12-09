@@ -284,3 +284,52 @@ def test_broken_config_without_backup_still_opens(tmp_path, monkeypatch):
     r = client.get("/api/v1/config")
     assert r.status_code == 200 and r.json()["cameras"] == []
     assert "가져오기" in client.get("/api/v1/system").json()["config_warning"]
+
+
+def test_diagnostics_zip_hides_passwords(tmp_path, monkeypatch):
+    """진단 파일: 로그·상태·보드 정보·설정을 ZIP 하나로. 로그인 없이 받으므로 비밀번호는 어디서든 가린다."""
+    import io
+    import zipfile
+
+    from parkai.web import diag
+
+    client, cfg = make_client(tmp_path, monkeypatch)
+    d = json.loads(cfg.read_text(encoding="utf-8"))
+    prof = next(iter(d["camera_profiles"]))
+    d["camera_profiles"][prof]["snapshot_url"] = (
+        "http://{ip}/webcapture.jpg?user=admin&password=topsecret&stream=0"
+    )
+    cfg.write_text(json.dumps(d), encoding="utf-8")
+    run = tmp_path / "run"
+    run.mkdir(exist_ok=True)
+    err = "404 · http://192.168.0.140/webcapture.jpg?user=admin&password=topsecret&stream=0"
+    status = {"cameras": {"192.168.0.140": {"error": err}}}
+    (run / "status.json").write_text(json.dumps(status), encoding="utf-8")
+    log = (
+        "2026-12-09T10:39:22+0900 board python[1056]: WARNING 이상 카메라 — "
+        "http://192.168.0.140/webcapture.jpg?user=admin&password=topsecret&stream=0 - 404\n"
+        "2026-12-09T10:40:00+0900 board python[1056]: INFO http://admin:topsecret@192.168.0.30/snap\n"
+    )
+    monkeypatch.setattr(diag, "journal", lambda unit: log)
+    r = client.get("/api/v1/diagnostics.zip")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
+    assert "parkai-diag-" in r.headers["content-disposition"]
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    assert set(z.namelist()) == {"worker.log", "web.log", "system.txt", "config.json", "status.json"}
+    for name in z.namelist():
+        text = z.read(name).decode("utf-8")
+        assert "topsecret" not in text and "secret" not in text, name
+    assert "password=***&stream=0" in z.read("worker.log").decode("utf-8")
+    assert "http://admin:***@192.168.0.30" in z.read("worker.log").decode("utf-8")
+    assert "버전" in z.read("system.txt").decode("utf-8")
+    saved = json.loads(cfg.read_text(encoding="utf-8"))
+    assert saved["cameras"][0]["password"] == "secret"  # 보드 설정은 그대로
+
+
+def test_mask_secrets_keeps_empty_and_other_text():
+    from parkai.web.diag import mask_secrets
+
+    assert mask_secrets('"password": ""') == '"password": ""'  # 비어 있음은 그대로 보이게
+    assert mask_secrets('"password": "x1"') == '"password": "***"'
+    assert mask_secrets("http://h/a?pwd=1&ch=2") == "http://h/a?pwd=***&ch=2"
+    assert mask_secrets("bypass=1 compass=2") == "bypass=1 compass=2"

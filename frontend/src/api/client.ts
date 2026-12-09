@@ -36,6 +36,7 @@ export const api = {
   /** 설정 내보내기 (비밀번호는 빠짐) */
   exportUrl: () => "/api/v1/config/export",
   imagesZipUrl: () => "/api/v1/images.zip",
+  diagnosticsUrl: () => "/api/v1/diagnostics.zip",
   /** 판정 중인 카메라의 렌즈 원본 이미지 (워커가 매 사이클 갱신) */
   latestUrl: (ip: string, lens: number, t: number) => `/api/v1/cameras/${ip}/latest?lens=${lens}&t=${t}`,
   /** 카메라에서 바로 받은 렌즈 스냅샷 (원본. 화면이 분석 영역만 잘라 보여 줌) */

@@ -119,7 +119,8 @@ class CameraRuntime:
         self.stabilizer = CameraStabilizer(stab.to_occupied, stab.to_empty)
         self.frozen = [FrozenDetector() for _ in sources]
         self.states: dict[int, bool] = {}
-        self.last_saved = 0.0
+        # 기록 이미지 마지막 저장 (time.monotonic: 보드 시계와 무관. 시계가 뒤로 가도 주기 저장이 멈추지 않게)
+        self.last_saved: float | None = None
         self.sig: tuple | None = None
         # 이번(받기 중) 또는 지난 주기에 카메라가 연결·응답하지 않았는지.
         # 응답 없는 카메라는 받기 제한 × 시도 횟수 × 렌즈 수만큼 주기 전체를 붙잡으므로 (렌즈 2개면 12초),
@@ -409,8 +410,9 @@ class Worker:
         # 기록 이미지: 상태가 바뀌었을 때 + 주기마다, 렌즈를 나란히 붙여 선·박스를 그려 저장 (이때만 인코딩)
         if not self.cfg.runtime.results.enabled:
             return
-        now = time.time()
-        if not (changed or now - rt.last_saved >= self.cfg.runtime.results.save_interval_sec):
+        now = time.monotonic()
+        first = rt.last_saved is None
+        if not (changed or first or now - rt.last_saved >= self.cfg.runtime.results.save_interval_sec):
             return
         states = {s.no: rt.states.get(s.no) for s in cam.slots}
         pics = []
@@ -439,7 +441,6 @@ class Worker:
             d = self.data_dir / "results" / cam.ip
             d.mkdir(parents=True, exist_ok=True)
             (d / f"{datetime.now():%Y%m%d_%H%M%S}.jpg").write_bytes(rec.tobytes())
-        first = rt.last_saved == 0.0
         rt.last_saved = now
         if first:
             # 처음엔 모든 카메라가 같은 사이클에 저장하므로, 다음 주기 저장 시각을 카메라마다 흩어 놓는다

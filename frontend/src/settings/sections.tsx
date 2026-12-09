@@ -149,11 +149,17 @@ function moved<T>(list: T[], i: number, d: number): T[] {
 /** 연속 확인 횟수: 1~10 정수 */
 const times = (v: string) => Math.min(10, Math.max(1, Math.round(num(v)) || 1));
 
-/** 점검용 (현장 운영에는 필요 없음): 보드가 쓰는 검출 모델 확인·교체 */
+/** 점검용 (현장 운영에는 필요 없음): 보드가 쓰는 검출 모델 확인·교체, 현장 문의용 진단 파일 */
 export function MaintFields() {
   return (
-    <div className="form-grid">
-      <ModelField />
+    <div className="stack gap-half">
+      <div className="form-grid">
+        <ModelField />
+      </div>
+      <div className="row row--wrap">
+        <a className="btn" href={api.diagnosticsUrl()} title="worker.log · web.log · status.json · system.txt · config.json">진단 파일 내려받기</a>
+      </div>
+      <span className="meta">로그·상태·보드 정보를 ZIP 하나로 받습니다. 재부팅한 뒤의 기록만 남아 있고, 카메라 비밀번호는 빠집니다.</span>
     </div>
   );
 }
