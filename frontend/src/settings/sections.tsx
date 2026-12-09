@@ -90,12 +90,16 @@ function ModelField() {
   const usable = (models ?? []).filter((m) => m.files.length > 0);
   const known = usable.some((m) => m.name === cur);
   return (
-    <Field label="검출 모델 (보드의 models/ 아래)">
-      <select className="select mono" value={cur}
-        onChange={(e) => edit((d) => { d.detection.model = e.target.value || null; }, `모델 → ${e.target.value || "없음"}`)}>
+    <Field label="검출 모델">
+      <select className="select" value={cur}
+        onChange={(e) => {
+          const v = e.target.value;
+          const label = usable.find((m) => m.name === v)?.label ?? v;
+          edit((d) => { d.detection.model = v || null; }, `모델 → ${label || "없음"}`);
+        }}>
         {cur !== "" && !known && <option value={cur}>{cur} (보드에 없음)</option>}
         {cur === "" && <option value="">없음</option>}
-        {usable.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
+        {usable.map((m) => <option key={m.name} value={m.name}>{m.label || m.name}</option>)}
       </select>
       {cur !== "" && models && !known && <span className="meta meta--error">이 이름의 모델이 보드에 없습니다. 목록에서 골라 주세요.</span>}
       {status?.model_error && <span className="meta meta--error">{status.model_error}</span>}

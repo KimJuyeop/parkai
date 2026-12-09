@@ -10,7 +10,7 @@ set -euo pipefail
 BASE=${ST_TRAIN_DIR:-$HOME/st_train}
 HERE=$(cd "$(dirname "$0")" && pwd)   # parkai/tools/train (입력 크기 변환 도구)
 ZOO_COMMIT=a07f68a173bb42169e0dea9dbe0ae3a73f9e35a3   # stm32ai-modelzoo-services (2026-10-07), 검증한 버전
-# 출발점: ST 사전학습 yolov2t (COCO 사람, 416). 현장 모델 yolov2t_hf 를 이것으로 학습했다 (2026-11-09)
+# 출발점: ST 사전학습 yolov2t (COCO 사람, 416). 현장 모델 base-v1(옛 이름 yolov2t_hf)을 이것으로 학습했다 (2026-11-09)
 PRE=object_detection/yolov2t/ST_pretrainedmodel_public_dataset/coco_2017_person/yolov2t_416
 MODELZOO_COMMIT=1423c78953a830903485135febe1dd98ff31aed8   # stm32ai-modelzoo (사전학습 모델)
 PRE_SHA=e003c53616562d0e722e96cc4a6433d31a3a53ad92bd439e4429bfc0a78f4344

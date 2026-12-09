@@ -353,7 +353,7 @@ def test_judge_preset_is_fixed_to_standard():
         assert det.preset == "standard"
         assert det.effective()[0] == PRESETS["standard"][0]
     det = AppConfig().detection
-    assert (det.preset, det.model, det.classes["car"].conf) == ("standard", "yolov2t_hf", 0.7)
+    assert (det.preset, det.model, det.classes["car"].conf) == ("standard", "base-v1", 0.7)
 
 
 def test_camera_stabilizer_counts_single_cycle_blips():
@@ -563,3 +563,17 @@ def test_cpu_percent_ignores_short_windows(monkeypatch):
     clock["t"] += 4.7
     stat["v"] = (1700, 2000)  # 직전 측정(5초 전)부터: 500 중 400 쉼
     assert system._cpu_percent() == 20.0
+
+
+def test_old_model_name_is_renamed_on_load():
+    """옛 모델 이름(구조가 드러나는 yolov2t_hf)은 읽을 때 중립 이름(base-v1)으로 바뀐다."""
+    import json
+    from pathlib import Path
+
+    from parkai.core.config import MODEL_RENAMES
+
+    d = json.loads(Path("examples/config.example.json").read_text(encoding="utf-8"))
+    d["detection"]["model"] = "yolov2t_hf"
+    assert AppConfig.model_validate(d).detection.model == "base-v1" == MODEL_RENAMES["yolov2t_hf"]
+    d["detection"]["model"] = "my_model"  # 다른 이름은 그대로
+    assert AppConfig.model_validate(d).detection.model == "my_model"

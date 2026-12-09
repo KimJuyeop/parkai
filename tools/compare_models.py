@@ -1,6 +1,6 @@
 """학습한 모델을 현장 YOLOv4 와 같은 사진으로 비교한다.
 
-    python tools/compare_models.py <사진 폴더> --model models/yolov2t_hf \\
+    python tools/compare_models.py <사진 폴더> --model models/base-v1 \\
         --cfg yolo.cfg --weights yolov4_best.weights --out compare
 
 - 판정과 같은 단위로 자른 화면마다 두 모델을 돌린다 (autolabel.py 와 같은 자르기)

@@ -1,4 +1,4 @@
-"""ST Model Zoo yolov2t 후처리 (앵커 방식 YOLO 헤드). 현장 모델 yolov2t_hf 가 쓴다.
+"""ST Model Zoo yolov2t 후처리 (앵커 방식 YOLO 헤드). 현장 기본 모델(base-v1)이 쓴다.
 
 출력: 텐서 1개 이상, 각 (1, H, W, A*(5+C)) [NHWC] 또는 (1, A*(5+C), H, W) [NCHW].
 (yolov2t 는 1개. 크기별 여러 개를 내는 같은 계열 헤드도 그대로 디코딩한다)
@@ -10,7 +10,7 @@
 
 model.json:
     anchors      [[w, h], ...] ST 설정 파일의 postprocessing.yolo_anchors
-    anchor_units "input"(기본: 입력 대비 비율) | "grid"(yolov2t_hf: 격자 크기로 나눔 →
+    anchor_units "input"(기본: 입력 대비 비율) | "grid"(base-v1: 격자 크기로 나눔 →
                  ST postprocess.yolo_head 의 box_wh = exp(twh) * anchors / conv_dims)
     class_map    {"truck": "car", "bus": "car"}  여러 클래스를 하나로 묶어 그 클래스 기준값으로 판단
     output_quant [{"scale", "zero_point"}, ...]  NPU 출력이 정수일 때 (출력 순서대로)

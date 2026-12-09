@@ -202,6 +202,16 @@ if [ -d "$HERE/models" ]; then
 else
   echo "번들에 모델이 없습니다 (기존 모델 그대로)"
 fi
+# 이름을 바꾼 모델 (2026-12-09 yolov2t_hf → base-v1, parkai/core/config.py MODEL_RENAMES).
+# 새 이름이 없으면 옛 폴더 이름을 바꾸고, 있으면 같은 파일일 때 옛 폴더를 지운다
+rename_model() {
+  old="$DATA/models/$1"; new="$DATA/models/$2"
+  [ -d "$old" ] || return 0
+  if [ ! -d "$new" ]; then mv "$old" "$new" && echo "$1 → $2 (이름 바꿈)"
+  elif cmp -s "$old/model.nb" "$new/model.nb"; then rm -rf "$old" && echo "$1: $2 와 같은 모델이라 옛 이름 폴더를 지움"
+  else echo "$1: $2 와 내용이 달라 그대로 둠"; fi
+}
+rename_model yolov2t_hf base-v1
 
 step "설정"
 # 설정 파일 검사: 읽히는지, 카메라 수, 비밀번호를 넣어야 할 곳 (비밀번호 없이 내보낸 파일)
@@ -245,6 +255,26 @@ c.setdefault("site", {})["board_name"] = board
 json.dump(c, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 EOF
 fi
+# 설정 파일의 옛 모델 이름도 새 이름으로 (읽을 때도 바꾸지만, 파일·백업에 옛 이름이 남지 않게)
+"$PY" - "$DATA/config.json" <<'EOF'
+import json, os, sys
+from parkai.core.config import MODEL_RENAMES
+p = sys.argv[1]
+try:
+    c = json.load(open(p, encoding="utf-8"))
+except (OSError, ValueError):
+    sys.exit(0)
+det = c.get("detection") if isinstance(c, dict) else None
+old = det.get("model") if isinstance(det, dict) else None
+if old in MODEL_RENAMES:
+    det["model"] = MODEL_RENAMES[old]
+    with open(p + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(c, f, ensure_ascii=False, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(p + ".tmp", p)
+    print(f"설정의 모델 이름: {old} → {det['model']}")
+EOF
 # 읽히는 설정이면 백업(config.json.bak)도 같게 둔다. 깨진 설정이면 백업을 덮어쓰지 않는다 (웹이 백업으로 되살림)
 if check_config "$DATA/config.json"; then
   cp "$DATA/config.json" "$DATA/config.json.bak"

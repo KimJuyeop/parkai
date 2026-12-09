@@ -161,16 +161,17 @@ def test_models_lists_only_folders_with_model_json(tmp_path, monkeypatch):
 
     root = tmp_path / "models"
     (root / "ready").mkdir(parents=True)
-    (root / "ready" / "model.json").write_text(json.dumps({"note": "설명"}), encoding="utf-8")
+    meta = {"label": "기본형 v1", "arch": "yolov2t", "note": "구조·학습 설명"}
+    (root / "ready" / "model.json").write_text(json.dumps(meta), encoding="utf-8")
     (root / "ready" / "model.nb").write_bytes(b"x")
     (root / "no_binary").mkdir()
     (root / "no_binary" / "model.json").write_text("{}", encoding="utf-8")
     (root / "junk").mkdir()
     monkeypatch.setattr(appmod, "MODELS", root)
     got = client.get("/api/v1/models").json()["models"]
-    assert got == [
-        {"name": "no_binary", "files": [], "note": ""},
-        {"name": "ready", "files": ["model.nb"], "note": "설명"},
+    assert got == [  # 화면 이름만 주고, 모델 설명(구조·학습 방법)은 내보내지 않는다
+        {"name": "no_binary", "label": "no_binary", "files": []},
+        {"name": "ready", "label": "기본형 v1", "files": ["model.nb"]},
     ]
 
 
@@ -333,3 +334,18 @@ def test_mask_secrets_keeps_empty_and_other_text():
     assert mask_secrets('"password": "x1"') == '"password": "***"'
     assert mask_secrets("http://h/a?pwd=1&ch=2") == "http://h/a?pwd=***&ch=2"
     assert mask_secrets("bypass=1 compass=2") == "bypass=1 compass=2"
+
+
+def test_diagnostics_model_line_has_label_and_fingerprint(tmp_path):
+    """진단 파일의 모델 줄: 이름·화면 이름·파일 지문만 (구조 이름은 없음)."""
+    import hashlib
+
+    from parkai.web.diag import model_text
+
+    d = tmp_path / "base-v1"
+    d.mkdir()
+    (d / "model.json").write_text(json.dumps({"label": "기본형 v1", "arch": "yolov2t"}), encoding="utf-8")
+    (d / "model.nb").write_bytes(b"model")
+    sha = hashlib.sha256(b"model").hexdigest()[:8]
+    assert model_text(tmp_path, "base-v1") == f"base-v1 (기본형 v1, {sha})"
+    assert model_text(tmp_path, "missing") == "missing (model.nb 없음)"

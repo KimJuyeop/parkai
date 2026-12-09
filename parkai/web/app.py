@@ -188,12 +188,13 @@ def models():
             if not (d / "model.json").is_file():
                 continue
             files = [f for f in MODEL_FILES if (d / f).is_file()]
-            note = ""
+            # 화면 이름(label)만 준다. 모델 설명(구조·학습 방법)은 밖으로 내보내지 않는다 (2026-12-09)
+            label = ""
             try:
-                note = str(json.loads((d / "model.json").read_text(encoding="utf-8")).get("note", ""))
+                label = str(json.loads((d / "model.json").read_text(encoding="utf-8")).get("label", ""))
             except (OSError, ValueError):
                 pass
-            out.append({"name": d.name, "files": files, "note": note})
+            out.append({"name": d.name, "label": label or d.name, "files": files})
     return {"models": out}
 
 
@@ -275,7 +276,7 @@ def _export_json() -> str:
 def diagnostics_zip():
     """진단 파일: 이번 부팅 이후 로그, 보드 정보, 판정 상태, 설정을 ZIP 하나로 (현장 문의용).
     비밀번호는 모두 가린다 (parkai/web/diag.py)."""
-    name, data = diag.build_zip(system(), _export_json(), RUN_DIR / "status.json")
+    name, data = diag.build_zip(system(), _export_json(), RUN_DIR / "status.json", MODELS)
     return Response(
         data,
         media_type="application/zip",

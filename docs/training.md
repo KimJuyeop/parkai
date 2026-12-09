@@ -97,9 +97,9 @@ python <parkai>/tools/train/quantize_head_float.py $(realpath $OUT)/saved_models
 
 ## 6. 확인 → parkai 모델 패키지
 
-1. PC 확인용: 5절 3번의 `model.tflite` 를 `models/yolov2t_hf/model.tflite` 로, 보드용: `.nb` 를 `model.nb` 로 (7절)
+1. PC 확인용: 5절 3번의 `model.tflite` 를 `models/base-v1/model.tflite` 로, 보드용: `.nb` 를 `model.nb` 로 (7절)
 2. `model.json` 은 이미 있다 (입력 uint8 NHWC, 출력 1개 15x15x30, 1클래스, 격자 단위 앵커)
-3. 같은 사진으로 YOLOv4 와 비교: `python tools/compare_models.py <사진> --model models/yolov2t_hf --cfg ... --weights ...`
+3. 같은 사진으로 YOLOv4 와 비교: `python tools/compare_models.py <사진> --model models/base-v1 --cfg ... --weights ...`
 
 첫 학습(2026-10-26): 카메라 993대 x 1장, 150회 57분. 시험 198화면 mAP 99.0% (int8 98.3%).
 샘플 12장 비교: YOLOv4 차량 89대 중 88대 찾음, YOLOv4 에 없는 박스 6.4% (학습 전 ST 모델 50.6% / 44.4%).
@@ -138,6 +138,9 @@ $HOME/ST/STEdgeAI/2.2/Utilities/linux/stedgeai generate --model model.tflite --t
   는 depthwise 가 없는 모델(yolov2t 등) 얘기다
 
 ### NPU 용 yolov2t (2026-11-09)
+
+이렇게 만든 현장 모델 `yolov2t_hf` 는 2026-12-09 부터 `base-v1` (화면 "기본형 v1") 이라는 중립 이름으로 쓴다
+([models/README.md](../models/README.md) 이름 규칙). 아래 기록의 yolov2t_hf 가 이 모델이다.
 
 일반 합성곱만 쓰는 ST yolov2t (COCO 사람 사전학습, ST SLA0044) 를 같은 데이터로 학습했다 (`tools/train/yolov2t_finetune.yaml`).
 

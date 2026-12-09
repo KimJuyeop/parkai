@@ -47,7 +47,7 @@ class RuntimeCfg(BaseModel):
 
 class ClassCfg(BaseModel):
     enabled: bool = True
-    # 차량 인식 기준. yolov2t_hf 는 0.7~0.85 에서 38대 결과가 같고 0.7 에서 그늘 속 검은 차(0.72)를 잡는다
+    # 차량 인식 기준. 기본 모델은 0.7~0.85 에서 38대 결과가 같고 0.7 에서 그늘 속 검은 차(0.72)를 잡는다
     conf: float = 0.7
 
 
@@ -81,10 +81,15 @@ PRESETS: dict[str, tuple[JudgeCfg, StabilizeCfg]] = {
 }
 
 
+# 이름을 바꾼 모델 패키지 (옛 이름 → 새 이름). 설정을 읽을 때 바꾼다. 모델 이름에 구조가 드러나지 않게
+# 중립 이름으로 바꿨다 (2026-12-09). 계보는 models/README.md 에만 둔다
+MODEL_RENAMES = {"yolov2t_hf": "base-v1"}
+
+
 class DetectionCfg(BaseModel):
     # 판정 방식은 standard 로 고정 (화면에서 고르지 않음). legacy/custom 은 읽을 때 standard 로 바꾼다
     preset: Literal["legacy", "standard", "custom"] = "standard"
-    model: str | None = "yolov2t_hf"  # models/ 아래 모델 패키지 이름
+    model: str | None = "base-v1"  # models/ 아래 모델 패키지 이름 (화면에는 model.json 의 label)
     classes: dict[str, ClassCfg] = {"car": ClassCfg()}
     nms_iou: float = 0.45
     judge: JudgeCfg = JudgeCfg()
@@ -285,6 +290,7 @@ class AppConfig(BaseModel):
         - 카메라마다 비밀번호가 있었으면 개별 계정으로 유지
         - 판정 방식 기존(legacy)·직접 설정(custom) → 개선 방식(standard)
         - 연속 횟수 count 하나 → 차량 있음/빈칸 따로 (직접 설정이었으면 그 값, 아니면 2)
+        - 이름을 바꾼 모델 (MODEL_RENAMES)
         - 버전 1: 기준 해상도(ref_size) 픽셀 좌표 → 렌즈 사진 대비 비율, 렌즈 1개
         """
         if not isinstance(data, dict):
@@ -299,6 +305,8 @@ class AppConfig(BaseModel):
                 # 예전 count 는 직접 설정(custom)에서만 쓰였고, 기존·개선 방식은 횟수가 고정(개선 2회)이었다
                 n = stab.get("count", 1) if det.get("preset") == "custom" else 2
                 det["stabilize"] = {"to_occupied": n, "to_empty": n}
+            if det.get("model") in MODEL_RENAMES:
+                det["model"] = MODEL_RENAMES[det["model"]]
             if det.get("preset") in ("legacy", "custom"):
                 det["preset"] = "standard"  # 판정 방식 고정 (2026-11-18, docs/design.md 4절)
         if int(data.get("schema_version") or 1) < 2:

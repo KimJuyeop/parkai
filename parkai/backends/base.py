@@ -126,7 +126,7 @@ def load_detector(backend: str, model_dir: str | Path | None) -> Detector:
         raise ValueError("모델이 지정되지 않았습니다")
     pkg = ModelPackage.load(model_dir)
     if backend == "auto":
-        # 보드는 NPU(.nb). PC 는 model.onnx 가 있으면 onnx, 없으면 tflite (yolov2t_hf 는 tflite 만)
+        # 보드는 NPU(.nb). PC 는 model.onnx 가 있으면 onnx, 없으면 tflite (base-v1 은 tflite 만)
         backend = "stai" if _on_board() else "onnx" if (Path(model_dir) / "model.onnx").exists() else "tflite"
     if backend == "stai":
         from .stai import StaiDetector

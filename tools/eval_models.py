@@ -1,7 +1,7 @@
 """라벨이 있는 화면(darknet 형식: jpg + 같은 이름 txt)으로 모델들의 기준값별 정밀도·재현율을 잰다.
 
     python tools/eval_models.py split/test \\
-        --model tflite=models/yolov2t_hf \\
+        --model tflite=models/base-v1 \\
         --conf 0.3 0.4 0.5 0.6 0.7 --nms 0.45
 
 - 정답은 txt 의 박스(자동 라벨이면 YOLOv4 박스). IoU 0.5 이상이면 맞춘 것으로 센다

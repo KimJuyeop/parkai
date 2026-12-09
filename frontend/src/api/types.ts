@@ -156,9 +156,10 @@ export interface ServerTestResult {
 }
 
 export interface ModelInfo {
-  /** models/ 아래 폴더 이름 */
+  /** models/ 아래 폴더 이름 (설정에 저장되는 값, 예: base-v1) */
   name: string;
+  /** 화면 이름 (model.json 의 label, 예: 기본형 v1). 없으면 폴더 이름 */
+  label: string;
   /** 들어 있는 모델 파일 (model.nb 등). 비어 있으면 이 보드에서 쓸 수 없다 */
   files: string[];
-  note: string;
 }

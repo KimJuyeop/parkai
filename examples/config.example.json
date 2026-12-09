@@ -16,7 +16,7 @@
   },
   "detection": {
     "preset": "standard",
-    "model": "yolov2t_hf",
+    "model": "base-v1",
     "classes": {
       "car": {
         "enabled": true,

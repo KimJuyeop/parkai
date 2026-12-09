@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import platform
@@ -74,7 +75,29 @@ def _uptime() -> str:
     return f"{d}일 {rest // 3600}시간 {rest % 3600 // 60}분"
 
 
-def system_text(info: dict) -> str:
+def model_text(models_dir: Path | None, name: str | None) -> str:
+    """모델 이름 · 화면 이름 · 파일 지문(sha256 앞 8자리). 구조·학습 방법은 넣지 않는다.
+    지문으로 우리는 정확히 어떤 model.nb 인지 안다 (models/README.md 에 지문별 기록)."""
+    if not name:
+        return "(없음)"
+    d = (models_dir or Path("/nonexistent")) / name
+    label = ""
+    try:
+        label = str(json.loads((d / "model.json").read_text(encoding="utf-8")).get("label", ""))
+    except (OSError, ValueError):
+        pass
+    try:
+        h = hashlib.sha256()
+        with open(d / "model.nb", "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        sha = h.hexdigest()[:8]
+    except OSError:
+        sha = "model.nb 없음"
+    return f"{name} ({', '.join(x for x in (label, sha) if x)})"
+
+
+def system_text(info: dict, models_dir: Path | None = None) -> str:
     """보드 정보 (사람이 읽는 글). info 는 웹 /api/v1/system 과 같은 값."""
     now = datetime.now().astimezone()
     lines = [
@@ -84,7 +107,7 @@ def system_text(info: dict) -> str:
         f"보드        {info.get('board_model')} · 장치 ID {info.get('device_id')}",
         f"보드 IP     {info.get('board_ip')}",
         f"담당 보드   {info.get('site', {}).get('board_name') or '(비어 있음: 모든 카메라 처리)'}",
-        f"검출 모델   {info.get('model')}",
+        f"검출 모델   {model_text(models_dir, info.get('model'))}",
         f"OS          {_os_name()} · 커널 {platform.release()}",
         f"켜진 시간   {_uptime()}",
         f"자원        {json.dumps(info.get('resources'), ensure_ascii=False)}",
@@ -100,10 +123,12 @@ def system_text(info: dict) -> str:
     return "\n".join(lines)
 
 
-def build_zip(info: dict, config_json: str, status_path: Path) -> tuple[str, bytes]:
+def build_zip(
+    info: dict, config_json: str, status_path: Path, models_dir: Path | None = None
+) -> tuple[str, bytes]:
     """(파일 이름, ZIP 내용). 글은 모두 비밀번호를 가린 뒤 담는다."""
     files = {name: journal(unit) for name, unit in LOG_UNITS.items()}
-    files["system.txt"] = system_text(info)
+    files["system.txt"] = system_text(info, models_dir)
     files["config.json"] = config_json
     files["status.json"] = status_path.read_text(encoding="utf-8") if status_path.exists() else "{}\n"
     buf = io.BytesIO()
