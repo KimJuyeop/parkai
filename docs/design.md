@@ -33,14 +33,17 @@
 보드
 ├ parkai-web     FastAPI :80  웹 설정 툴, 설정 API, 상태 조회
 ├ parkai-worker  추론 워커    수신 → 분할 → NPU 추론 → 판정 → 안정화 → 출력
-├ 설정/상태       SQLite (1차 골격은 JSON 파일)
-├ /run/parkai     최신 결과 이미지, status.json (RAM, SD카드 쓰기 없음)
-└ /var/lib/parkai 설정, 기록 이미지(용량 상한), 모델
+├ /run/parkai     status.json, 최신 원본 사진 (RAM, SD카드 쓰기 없음)
+└ /var/lib/parkai 설정(config.json, JSON 파일), 기록 이미지(용량 상한), 모델
 ```
 
-- 웹과 워커는 별도 systemd 서비스. 한쪽이 죽어도 다른 쪽은 동작.
-- 워커는 systemd watchdog으로 감시.
-- 즉시 응답이 필요한 명령(테스트 판정 등)은 워커의 내부 유닉스 소켓으로 전달 (예정).
+전체 동작(파일, 한 주기 단계, API, 설치)은 [runtime.md](runtime.md) 에 정리했다.
+
+- 웹과 워커는 별도 systemd 서비스. 한쪽이 죽어도 다른 쪽은 동작. 서로 직접 부르지 않고 파일로만 주고받는다
+  (설정은 config.json, 상태는 status.json)
+- 설정 저장소는 JSON 파일로 확정 (처음 계획한 SQLite 는 쓰지 않음. 백업·복구는 4절 'SD카드 쓰기와 로그')
+- 워커 멈춤 감시(systemd watchdog)는 후순위 (2026-12-08). 지금은 죽으면 다시 시작, NPU 실패가 이어지면 스스로 끝냄
+- 즉시 응답이 필요한 명령(카메라 시험, 만공등·서버 시험)은 웹이 직접 한다 (워커 내부 소켓은 만들지 않음)
 - 웹 포트 80은 `CAP_NET_BIND_SERVICE`로 열고 root로 실행하지 않는다.
 
 ### 하드웨어 (STM32MP257F-DK)

@@ -7,7 +7,7 @@ STM32MP257F(NPU) 보드에서 IP카메라 스냅샷으로 주차면 차량 유�
 - 보드 안의 웹 설정 툴(포트 80)에서 카메라, 칸 선분, 서버, 차량 인식 기준을 설정 (검출 모델은 시스템 설정 '점검')
 - 인터넷 없는 현장을 위해 오프라인 번들 하나로 설치·업데이트
 
-설계는 [docs/design.md](docs/design.md), 서버 전송 규격은 [docs/protocol.md](docs/protocol.md),
+동작 구조는 [docs/runtime.md](docs/runtime.md), 설계는 [docs/design.md](docs/design.md), 서버 전송 규격은 [docs/protocol.md](docs/protocol.md),
 칸 선분 긋기 기준은 [docs/lines.md](docs/lines.md), 고정 버전은 [VERSIONS.md](VERSIONS.md) 참고.
 
 ## 구조
@@ -16,8 +16,8 @@ STM32MP257F(NPU) 보드에서 IP카메라 스냅샷으로 주차면 차량 유�
 parkai/
   core/        설정, 좌표 계산, 판정, 안정화, 화면 검사
   worker/      수신 → 추론 → 판정 → 출력 파이프라인
-  backends/    stai (보드 NPU), onnx (PC), fixture (모델 없이 개발)
-  postprocess/ 모델 후처리 (yolov2t)
+  backends/    stai (보드 NPU), tflite·onnx (PC), fixture (모델 없이 개발)
+  postprocess/ 모델 출력 → 박스
   outputs/     서버 전송, 만공등 제어
   web/         FastAPI API + 웹 화면 서빙 (static/ = frontend 빌드 결과)
 frontend/      웹 화면 소스 (React + TypeScript + Vite)

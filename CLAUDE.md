@@ -3,7 +3,7 @@
 STM32MP257F(NPU) 보드에서 IP카메라 스냅샷으로 주차면 차량 유무를 판단하고, 서버 전송·만공등 제어를 하는 엣지 프로그램.
 보드 안 웹 설정 툴(FastAPI + React)로 카메라, 칸 선분, 서버, 판정 방식을 설정한다.
 
-작업 전에 읽을 것: `README.md`, `docs/design.md`(설계, 결정이 바뀌면 이 문서부터 고친다), `frontend/README.md`(화면 구조).
+작업 전에 읽을 것: `README.md`, `docs/runtime.md`(동작 구조), `docs/design.md`(설계, 결정이 바뀌면 이 문서부터 고친다), `frontend/README.md`(화면 구조).
 
 ## 구조
 
