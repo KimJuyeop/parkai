@@ -541,3 +541,25 @@ def test_load_config_safe_uses_backup(tmp_path):
     bak.unlink()
     with pytest.raises(FileNotFoundError):
         load_config_safe(cfg)
+
+
+def test_cpu_percent_ignores_short_windows(monkeypatch):
+    """저장 직후처럼 직전 측정과 간격이 아주 짧으면 직전 값을 준다 (짧은 구간 평균이 100% 로 튀지 않게)."""
+    from parkai.core import system
+
+    clock = {"t": 1000.0}
+    stat = {"v": (900, 1000)}  # (쉰 시간, 전체)
+    monkeypatch.setattr(system.time, "monotonic", lambda: clock["t"])
+    monkeypatch.setattr(system, "_read_cpu", lambda: stat["v"])
+    monkeypatch.setattr(system, "_cpu_prev", None)
+    monkeypatch.setattr(system, "_cpu_last", None)
+    assert system._cpu_percent() == 10.0  # 첫 호출: 부팅 이후 평균
+    clock["t"] += 5
+    stat["v"] = (1300, 1500)  # 5초 동안 500 중 400 쉼 → 20%
+    assert system._cpu_percent() == 20.0
+    clock["t"] += 0.3
+    stat["v"] = (1300, 1530)  # 0.3초 동안 모두 바쁨 → 짧은 구간이라 무시
+    assert system._cpu_percent() == 20.0
+    clock["t"] += 4.7
+    stat["v"] = (1700, 2000)  # 직전 측정(5초 전)부터: 500 중 400 쉼
+    assert system._cpu_percent() == 20.0

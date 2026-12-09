@@ -6,6 +6,7 @@ import hashlib
 import ipaddress
 import shutil
 import socket
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -29,20 +30,39 @@ def board_model() -> str:
         return "pc"
 
 
-_cpu_prev: tuple[int, int] | None = None
+# CPU 사용률은 '직전에 잰 때부터 지금까지' 의 평균이다. 저장 직후처럼 간격이 아주 짧은데
+# 마침 그 순간 보드가 바쁘면(설정 저장·워커 설정 반영·판정 주기가 겹침) 100% 로 튀어 보여,
+# 시스템에 영향을 주는 것처럼 보였다 (2026-12-09). 화면 여러 개가 번갈아 재도 간격이 짧아진다.
+# 그래서 CPU_MIN_WINDOW 초보다 짧으면 직전 값을 그대로 준다
+CPU_MIN_WINDOW = 2.0
+_cpu_prev: tuple[int, int, float] | None = None  # (쉰 시간, 전체, 잰 시각 monotonic)
+_cpu_last: float | None = None
 
 
-def _cpu_percent() -> float | None:
-    """직전 호출 이후 CPU 사용률(%). /proc/stat 기준, 첫 호출은 부팅 이후 평균."""
-    global _cpu_prev
+def _read_cpu() -> tuple[int, int] | None:
+    """(쉰 시간, 전체) /proc/stat 첫 줄 (jiffies, 모든 코어 합)."""
     try:
         vals = [int(x) for x in Path("/proc/stat").read_text().split("\n", 1)[0].split()[1:]]
     except (OSError, ValueError):
         return None
-    idle, total = vals[3] + (vals[4] if len(vals) > 4 else 0), sum(vals)
-    prev, _cpu_prev = _cpu_prev, (idle, total)
+    return vals[3] + (vals[4] if len(vals) > 4 else 0), sum(vals)
+
+
+def _cpu_percent() -> float | None:
+    """직전 측정 이후 CPU 사용률(%, 모든 코어 평균). 첫 호출은 부팅 이후 평균.
+    직전 측정이 CPU_MIN_WINDOW 초 안이면 직전 값을 준다 (순간 튐 방지)."""
+    global _cpu_prev, _cpu_last
+    now = time.monotonic()
+    if _cpu_prev is not None and _cpu_last is not None and now - _cpu_prev[2] < CPU_MIN_WINDOW:
+        return _cpu_last
+    cur = _read_cpu()
+    if cur is None:
+        return None
+    idle, total = cur
+    prev, _cpu_prev = _cpu_prev, (idle, total, now)
     d_idle, d_total = (idle - prev[0], total - prev[1]) if prev else (idle, total)
-    return round(100 * (1 - d_idle / d_total), 1) if d_total > 0 else None
+    _cpu_last = round(100 * (1 - d_idle / d_total), 1) if d_total > 0 else None
+    return _cpu_last
 
 
 def _memory_mb() -> tuple[int, int] | None:
