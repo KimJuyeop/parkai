@@ -10,6 +10,9 @@ User=parkai
 Group=parkai
 WorkingDirectory=/opt/parkai/current
 Environment=PYTHONUNBUFFERED=1
+# 메모리 할당 영역(arena)을 2개로: 스레드마다 따로 잡고 놓지 않아 메모리가 계속 늘었다 (카메라 18대 재생,
+# 3836사이클 272→337MB). 2개면 228MB 에서 평평하고 처리 시간은 같았다 (2026-12-09, docs/design.md)
+Environment=MALLOC_ARENA_MAX=2
 Environment=PARKAI_CONFIG=/var/lib/parkai/config.json
 Environment=PARKAI_RUN_DIR=/run/parkai
 Environment=PARKAI_MODELS=/var/lib/parkai/models
