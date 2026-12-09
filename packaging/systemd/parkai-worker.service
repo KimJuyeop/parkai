@@ -16,6 +16,9 @@ Environment=MALLOC_ARENA_MAX=2
 ExecStart=/opt/parkai/current/venv/bin/python -m parkai.worker --config /var/lib/parkai/config.json --run-dir /run/parkai --data-dir /var/lib/parkai --models-dir /var/lib/parkai/models
 RuntimeDirectory=parkai
 RuntimeDirectoryPreserve=yes
+# 메모리 상한: 넘으면 이 서비스만 끝나고 3초 뒤 다시 시작한다. 누수가 생겨도(NPU 라이브러리처럼 우리가 못 고치는
+# 곳 포함) 보드 전체(SSH·시스템 로그)가 메모리 부족으로 멈추지 않게. 첫 현장 카메라 약 20대에서 651MB(2026-11-25)의 약 2.3배 (2026-12-09)
+MemoryMax=1536M
 Restart=always
 RestartSec=3
 # TODO: sd_notify 연동 후 Type=notify + WatchdogSec=60

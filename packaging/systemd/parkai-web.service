@@ -22,6 +22,9 @@ AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 RuntimeDirectory=parkai
 RuntimeDirectoryPreserve=yes
+# 메모리 상한: 넘으면 이 서비스만 끝나고 3초 뒤 다시 시작한다. 누수가 생겨도(NPU 라이브러리처럼 우리가 못 고치는
+# 곳 포함) 보드 전체(SSH·시스템 로그)가 메모리 부족으로 멈추지 않게. 보통 100MB 안팎, 이미지 ZIP·진단 파일을 만들 때 잠깐 늘어남 (2026-12-09)
+MemoryMax=512M
 Restart=always
 RestartSec=3
 
